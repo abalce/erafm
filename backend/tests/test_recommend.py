@@ -244,6 +244,7 @@ def test_endpoint_queues_missing_similar(
     assert response.status_code == 200
     assert response.json() == {
         "username": "ala",
+        "source": "recent",
         "popularity": "all",
         "tag": None,
         "seeds": 2,

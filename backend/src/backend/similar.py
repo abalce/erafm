@@ -16,6 +16,7 @@ from sqlalchemy import Engine, delete, func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from .forgotten import forgotten_peaks
 from .lastfm import ArtistNotFound, LastfmClient, LastfmError, SimilarArtist
 from .models import Artist, ArtistSimilar, LfmUser
 
@@ -32,6 +33,8 @@ class SeedParams:
     # Ziarna to najczęściej słuchani w tylu dniach przed ostatnim scrobblem osoby: profil,
     # który przestał scrobblować, też dostaje rekomendacje
     window_days: int = 90
+    # Ziarna trybu „odkop stare”: tylu najwyżej ocenionych zapomnianych ulubieńców
+    forgotten: int = 20
 
 
 DEFAULT_SEEDS = SeedParams()
@@ -41,7 +44,7 @@ DEFAULT_SEEDS = SeedParams()
 class Seed:
     artist_id: int
     name: str
-    plays: int
+    plays: int  # odsłuchy w oknie ziaren; u zapomnianych odsłuchy w ich szczycie
     fresh: bool  # podobni pobrani w ciągu SIMILAR_TTL
     fetched: bool  # podobni pobrani kiedykolwiek (stare dane też da się użyć)
 
@@ -78,12 +81,52 @@ def seeds_of(session: Session, user_id: int, params: SeedParams = DEFAULT_SEEDS)
     ]
 
 
+_SEED_STATE = text("""
+    SELECT id, name,
+           similar_fetched_at > now() - make_interval(days => :ttl_days) AS fresh,
+           similar_fetched_at IS NOT NULL AS fetched
+    FROM artist
+    WHERE id = ANY(:ids)
+""")
+
+
+def forgotten_seeds_of(
+    session: Session, user_id: int, params: SeedParams = DEFAULT_SEEDS
+) -> list[Seed]:
+    """Ziarna trybu „odkop stare”: zapomniani ulubieńcy (bez ukrytych), od najlepszego.
+    Waga ziarna to odsłuchy w szczycie: liczy się, jak mocno kiedyś ich kochano."""
+    peaks = forgotten_peaks(session, user_id, params.forgotten)
+    if not peaks:
+        return []
+    state = {
+        r.id: r
+        for r in session.execute(
+            _SEED_STATE, {"ids": [a for a, _ in peaks], "ttl_days": SIMILAR_TTL.days}
+        )
+    }
+    return [
+        Seed(
+            artist_id,
+            state[artist_id].name,
+            plays,
+            fresh=bool(state[artist_id].fresh),
+            fetched=state[artist_id].fetched,
+        )
+        for artist_id, plays in peaks
+    ]
+
+
 def _stale_seeds(db: Engine, username: str) -> list[Seed]:
+    """Ziarna obu trybów odkrywania bez świeżych podobnych: od razu po imporcie pobieramy
+    też te do „odkop stare”, żeby tryb działał od pierwszego kliknięcia."""
     with Session(db) as session:
         user = session.scalars(select(LfmUser).where(LfmUser.username == username)).first()
         if user is None:
             return []
-        return [seed for seed in seeds_of(session, user.id) if not seed.fresh]
+        seeds = {s.artist_id: s for s in seeds_of(session, user.id)}
+        for seed in forgotten_seeds_of(session, user.id):
+            seeds.setdefault(seed.artist_id, seed)
+        return [seed for seed in seeds.values() if not seed.fresh]
 
 
 def _save(db: Engine, artist_id: int, similar: list[SimilarArtist]) -> None:

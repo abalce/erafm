@@ -194,6 +194,14 @@
 			{/each}
 		</ol>
 
+		{#if data.items.length > 0}
+			<p class="dig">
+				<a href="{resolve('/u/[nick]/odkrywaj', { nick })}?ziarna=zapomniani"
+					>Odkryj nowych podobnych do tych artystów →</a
+				>
+			</p>
+		{/if}
+
 		{#if data.hidden.length > 0}
 			<details class="hidden-list">
 				<summary>Ukryci ({data.hidden.length})</summary>
@@ -341,6 +349,11 @@
 		border: 1px dashed var(--border);
 		border-radius: var(--radius);
 		color: var(--text-muted);
+	}
+
+	.dig {
+		margin-top: var(--space-5);
+		font-weight: 600;
 	}
 
 	.hidden-list {

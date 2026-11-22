@@ -4,14 +4,22 @@ import math
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
 
+import httpx
 import pytest
+import respx
 from fastapi.testclient import TestClient
+from procrastinate import testing
 from sqlalchemy import Engine, text
 from sqlalchemy.orm import Session
+from tenacity import wait_none
 
+from backend import worker
 from backend.aggregates import recompute_user_stats
-from backend.forgotten import forgotten
+from backend.forgotten import forgotten, hide_artist
+from backend.lastfm import LastfmClient
 from backend.main import app, get_db
+from backend.recommend import SeedSource, recommendations
+from backend.similar import run_similar
 
 MONDAY = date(2024, 1, 1)
 
@@ -55,6 +63,8 @@ def load(db: Engine, plays: list[tuple[int, int, int]]) -> None:
             text("INSERT INTO artist (id, name, name_key) VALUES (:id, :name, lower(:name))"),
             [{"id": i, "name": name} for i, (name, _) in ARTISTS.items()],
         )
+        # Jawne id nie przesuwają sekwencji: kolejni artyści (podobni) dostaną następne
+        conn.execute(text("SELECT setval('artist_id_seq', (SELECT max(id) FROM artist))"))
         conn.execute(
             text(
                 "INSERT INTO track (id, artist_id, name, name_key) "
@@ -150,9 +160,11 @@ def test_short_history_has_no_forgotten(clean_db: Engine) -> None:
 
 @pytest.fixture
 def client(clean_db: Engine) -> Iterator[TestClient]:
-    app.dependency_overrides[get_db] = lambda: clean_db
-    yield TestClient(app)
-    app.dependency_overrides.clear()
+    # Endpoint rekomendacji może zlecić pobranie podobnych: kolejka w pamięci
+    with worker.app.replace_connector(testing.InMemoryConnector()):
+        app.dependency_overrides[get_db] = lambda: clean_db
+        yield TestClient(app)
+        app.dependency_overrides.clear()
 
 
 def test_endpoint(client: TestClient, clean_db: Engine) -> None:
@@ -209,3 +221,100 @@ def test_unhide_passes_cors(client: TestClient) -> None:
     )
 
     assert response.status_code == 200
+
+
+# --- „odkop stare”: rekomendacje z zapomnianych ulubieńców ---
+
+
+def add_similar(db: Engine, pairs: list[tuple[str, str, float]]) -> None:
+    """Podobni (ziarno, kandydat, match); wszystkie ziarna oznaczone jako pobrane."""
+    with db.begin() as conn:
+        for _, candidate, _ in pairs:
+            conn.execute(
+                text(
+                    "INSERT INTO artist (name, name_key) VALUES (:n, lower(:n)) "
+                    "ON CONFLICT (name_key) DO NOTHING"
+                ),
+                {"n": candidate},
+            )
+        conn.execute(
+            text(
+                "INSERT INTO artist_similar (artist_id, similar_id, match) "
+                "SELECT s.id, c.id, :m FROM artist s, artist c WHERE s.name = :s AND c.name = :c"
+            ),
+            [{"s": s, "c": c, "m": m} for s, c, m in pairs],
+        )
+        conn.execute(text("UPDATE artist SET similar_fetched_at = now() WHERE id <= 5"))
+
+
+def old_favourites(db: Engine) -> None:
+    scenario(db)
+    add_similar(
+        db,
+        [
+            ("Lorde", "Clairo", 0.9),
+            ("Lorde", "Tło", 1.0),  # znane: odpada
+            ("Lana Del Rey", "Weyes Blood", 0.8),
+            ("Tło", "Nowy z ostatnich", 1.0),  # Tło to ziarno trybu zwykłego, nie tego
+        ],
+    )
+
+
+def test_old_favourites_are_seeds(clean_db: Engine) -> None:
+    old_favourites(clean_db)
+
+    result = recommendations(clean_db, "ala", source=SeedSource.FORGOTTEN)
+
+    # Wagi to odsłuchy w szczycie: Lorde 40, Lana 60
+    assert (result.source, result.seeds, result.pending) == (SeedSource.FORGOTTEN, 2, 0)
+    assert [(r.name, r.because) for r in result.items] == [
+        ("Clairo", ["Lorde"]),
+        ("Weyes Blood", ["Lana Del Rey"]),
+    ]
+    assert result.items[0].score == pytest.approx(0.9 * math.log(41), abs=1e-3)
+    recent = recommendations(clean_db, "ala")
+    assert [r.name for r in recent.items] == ["Nowy z ostatnich"]
+
+
+def test_hidden_artist_is_not_a_seed(clean_db: Engine) -> None:
+    old_favourites(clean_db)
+    hide_artist(clean_db, "ala", 2)  # Lorde
+
+    result = recommendations(clean_db, "ala", source=SeedSource.FORGOTTEN)
+
+    assert result.seeds == 1
+    assert [r.name for r in result.items] == ["Weyes Blood"]
+
+
+@pytest.fixture
+def anyio_backend() -> str:
+    return "asyncio"
+
+
+@pytest.mark.anyio
+async def test_worker_fetches_similar_for_old_favourites_too(clean_db: Engine) -> None:
+    scenario(clean_db)
+    asked: list[str] = []
+
+    def lastfm(request: httpx.Request) -> httpx.Response:
+        asked.append(request.url.params["artist"])
+        return httpx.Response(200, json={"similarartists": {"artist": []}})
+
+    with respx.mock as mock:
+        mock.get(host="ws.audioscrobbler.com", path="/2.0/").mock(side_effect=lastfm)
+        async with LastfmClient("test-key", max_rate=1000, retry_wait=wait_none()) as client:
+            await run_similar(client, clean_db, "ala")
+
+    # Tło: ostatnie 90 dni; Lana i Lorde: zapomniani
+    assert sorted(asked) == ["Lana Del Rey", "Lorde", "Tło"]
+
+
+def test_endpoint_seed_source(client: TestClient, clean_db: Engine) -> None:
+    old_favourites(clean_db)
+
+    body = client.get("/api/users/ala/recommendations", params={"seeds": "forgotten"}).json()
+
+    assert body["source"] == "forgotten"
+    assert [r["name"] for r in body["items"]] == ["Clairo", "Weyes Blood"]
+    response = client.get("/api/users/ala/recommendations", params={"seeds": "dawne"})
+    assert (response.status_code, response.json()) == (422, {"detail": "invalid_seeds"})

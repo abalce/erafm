@@ -1,6 +1,7 @@
 """Odkrywanie: rekomendacje nowych artystów z podobnych do tego, czego osoba słucha teraz.
 
-1. Ziarna: 30 najczęściej słuchanych artystów z 90 dni przed ostatnim scrobblem.
+1. Ziarna: 30 najczęściej słuchanych artystów z 90 dni przed ostatnim scrobblem albo,
+   w trybie „odkop stare”, 20 zapomnianych ulubieńców (waga: odsłuchy w ich szczycie).
 2. Kandydat dostaje za każde ziarno match(ziarno, kandydat) × ln(1 + odsłuchy ziarna).
 3. Odpadają artyści, których osoba zna (co najmniej `known_plays` odsłuchów).
 4. Uzasadnienie „bo słuchasz…” to ziarna o największym wkładzie.
@@ -18,7 +19,7 @@ from pydantic import BaseModel
 from sqlalchemy import Engine, text
 from sqlalchemy.orm import Session
 
-from .similar import DEFAULT_SEEDS, SeedParams, seeds_of
+from .similar import DEFAULT_SEEDS, SeedParams, forgotten_seeds_of, seeds_of
 from .stats import find_imported_user
 from .tags import is_genre_tag, tag_key
 
@@ -30,6 +31,13 @@ class Popularity(StrEnum):
     ALL = "all"
     LESSER = "lesser"  # do 300 tys.
     NICHE = "niche"  # do 100 tys.
+
+
+class SeedSource(StrEnum):
+    """Z czego liczymy rekomendacje."""
+
+    RECENT = "recent"  # to, czego osoba słucha ostatnio
+    FORGOTTEN = "forgotten"  # „odkop stare”: zapomniani ulubieńcy
 
 
 # (od, do) słuchaczy dla każdego pasma; None to brak granicy
@@ -65,6 +73,7 @@ class Recommendation(BaseModel):
 
 class Recommendations(BaseModel):
     username: str
+    source: SeedSource
     popularity: Popularity
     tag: str | None
     seeds: int  # ile ziaren mamy
@@ -124,6 +133,7 @@ def recommendations(
     username: str,
     popularity: Popularity = Popularity.ALL,
     tag: str | None = None,
+    source: SeedSource = SeedSource.RECENT,
     params: RecommendParams = DEFAULT_PARAMS,
     seed_params: SeedParams = DEFAULT_SEEDS,
 ) -> Recommendations:
@@ -131,7 +141,11 @@ def recommendations(
     `tag` to nazwa małymi literami; kandydat musi mieć go z wagą co najmniej tag_min_weight."""
     with Session(db) as session:
         user = find_imported_user(session, username)
-        seeds = seeds_of(session, user.id, seed_params)
+        seeds = (
+            forgotten_seeds_of(session, user.id, seed_params)
+            if source == SeedSource.FORGOTTEN
+            else seeds_of(session, user.id, seed_params)
+        )
         ready = [seed for seed in seeds if seed.fetched]
         pool = []
         if ready:
@@ -176,6 +190,7 @@ def recommendations(
 
         return Recommendations(
             username=user.username,
+            source=source,
             popularity=popularity,
             tag=tag,
             seeds=len(seeds),

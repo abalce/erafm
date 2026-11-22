@@ -250,6 +250,9 @@ export interface FriendSuggestion {
 /** Pozycje suwaka „mainstream–nisza” w API */
 export type Popularity = 'known' | 'all' | 'lesser' | 'niche';
 
+/** Z czego liczone są rekomendacje: ostatnio słuchani albo zapomniani ulubieńcy („odkop stare”) */
+export type SeedSource = 'recent' | 'forgotten';
+
 export interface Recommendation {
 	artist_id: number;
 	name: string;
@@ -261,6 +264,7 @@ export interface Recommendation {
 
 export interface Recommendations {
 	username: string;
+	source: SeedSource;
 	popularity: Popularity;
 	tag: string | null;
 	/** Ilu ostatnio słuchanych artystów służy za ziarna */
@@ -410,9 +414,10 @@ export function getFriends(nick: string): Promise<FriendSuggestion[]> {
 export function getRecommendations(
 	nick: string,
 	popularity: Popularity,
-	tag: string | null
+	tag: string | null,
+	seeds: SeedSource = 'recent'
 ): Promise<Recommendations> {
-	const query = new URLSearchParams({ popularity });
+	const query = new URLSearchParams({ popularity, seeds });
 	if (tag) query.set('tag', tag);
 	return request(`${userPath(nick)}/recommendations?${query}`);
 }

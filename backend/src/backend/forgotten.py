@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
 from pydantic import BaseModel
-from sqlalchemy import Engine, text
+from sqlalchemy import Engine, Row, text
 from sqlalchemy.orm import Session
 
 from .artist import ArtistNotFound
@@ -180,6 +180,32 @@ def _months(first: date, last: date) -> list[date]:
     return months
 
 
+def _ranked(session: Session, user_id: int, params: ForgottenParams) -> list[Row]:
+    """Najlepsi zapomniani (bez ukrytych), od najwyższego wyniku; `total` w każdym wierszu
+    to liczba wszystkich spełniających progi."""
+    return list(
+        session.execute(
+            _CANDIDATES,
+            {
+                "user_id": user_id,
+                "timezone": settings.app_timezone,
+                "span": f"{params.peak_weeks - 1} weeks",
+                "min_peak": params.min_peak,
+                "min_total": params.min_total,
+                "min_active_weeks": math.ceil(params.min_days / 7),
+                "top": params.top,
+            },
+        ).all()
+    )
+
+
+def forgotten_peaks(session: Session, user_id: int, count: int) -> list[tuple[int, int]]:
+    """(artysta, odsłuchy w szczycie) dla `count` najlepszych zapomnianych: ziarna trybu
+    „odkop stare” w odkrywaniu."""
+    rows = _ranked(session, user_id, ForgottenParams(top=count))
+    return [(r.artist_id, r.peak_plays) for r in rows]
+
+
 def forgotten(db: Engine, username: str, params: ForgottenParams = DEFAULT_PARAMS) -> Forgotten:
     """Zapomniani ulubieńcy osoby o znormalizowanym nicku (wyjątki jak w
     stats.find_imported_user)."""
@@ -201,17 +227,7 @@ def forgotten(db: Engine, username: str, params: ForgottenParams = DEFAULT_PARAM
                 hidden=hidden,
             )
 
-        rows = session.execute(
-            _CANDIDATES,
-            {
-                **common,
-                "span": f"{params.peak_weeks - 1} weeks",
-                "min_peak": params.min_peak,
-                "min_total": params.min_total,
-                "min_active_weeks": math.ceil(params.min_days / 7),
-                "top": params.top,
-            },
-        ).all()
+        rows = _ranked(session, user.id, params)
 
         months = _months(span.first_month, span.last_month)
         position = {month: i for i, month in enumerate(months)}

@@ -3,7 +3,13 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { ApiError, getRecommendations, type Popularity, type Recommendations } from '#lib/api.ts';
+	import {
+		ApiError,
+		getRecommendations,
+		type Popularity,
+		type Recommendations,
+		type SeedSource
+	} from '#lib/api.ts';
 	import ForgottenList from '#lib/ForgottenList.svelte';
 	import { formatList, formatListeners } from '#lib/format.ts';
 	import { canRetry, errorMessage } from '#lib/messages.ts';
@@ -32,6 +38,10 @@
 		POSITIONS.find((p) => p.slug === page.url.searchParams.get('popularnosc')) ?? POSITIONS[1]
 	);
 	const tag = $derived(page.url.searchParams.get('tag')?.trim().toLowerCase() || null);
+	// „Odkop stare”: rekomendacje z zapomnianych ulubieńców zamiast z ostatnich 90 dni
+	const source: SeedSource = $derived(
+		page.url.searchParams.get('ziarna') === 'zapomniani' ? 'forgotten' : 'recent'
+	);
 
 	type View =
 		| { kind: 'loading' }
@@ -47,6 +57,7 @@
 		const current = nick;
 		const popularity = position.value;
 		const currentTag = tag;
+		const seeds = source;
 		void attempt;
 		let cancelled = false;
 		let timer: ReturnType<typeof setTimeout> | undefined;
@@ -58,7 +69,7 @@
 
 		async function load() {
 			try {
-				const data = await getRecommendations(current, popularity, currentTag);
+				const data = await getRecommendations(current, popularity, currentTag, seeds);
 				if (cancelled) return;
 				view = { kind: 'ready', data, refreshing: false };
 				// Worker dociąga podobnych artystów: lista dojdzie sama
@@ -78,8 +89,9 @@
 
 	const needsProfile = (code: string) => code === 'not_imported' || code === 'import_in_progress';
 
-	function choose(slug: string, nextTag: string | null) {
+	function choose(slug: string, nextTag: string | null, nextSource: SeedSource = source) {
 		const parts = [];
+		if (nextSource === 'forgotten') parts.push('ziarna=zapomniani');
 		if (slug !== 'wszyscy') parts.push(`popularnosc=${slug}`);
 		if (nextTag) parts.push(`tag=${encodeURIComponent(nextTag)}`);
 		const suffix = parts.length > 0 ? `?${parts.join('&')}` : '';
@@ -109,7 +121,9 @@
 	<p class="lead">
 		{mode === 'forgotten'
 			? 'Artyści, których kiedyś słuchano bez przerwy, a potem przestano.'
-			: 'Nowi artyści podobni do tego, czego ta osoba słucha ostatnio.'}
+			: source === 'forgotten'
+				? 'Nowi artyści podobni do dawnych, zapomnianych ulubieńców tej osoby.'
+				: 'Nowi artyści podobni do tego, czego ta osoba słucha ostatnio.'}
 	</p>
 	<div class="modes" role="group" aria-label="Co odkrywać">
 		<button type="button" aria-pressed={mode === 'new'} onclick={() => showMode('new')}>Nowi</button
@@ -140,6 +154,21 @@
 {:else}
 	{@const data = view.data}
 	<section class="controls">
+		<!-- Inne ziarna to inna pula kandydatów, więc zmiana źródła zeruje filtr tagu -->
+		<div class="sources" role="group" aria-label="Podobni do">
+			<span class="muted">Podobni do:</span>
+			<button
+				type="button"
+				aria-pressed={source === 'recent'}
+				onclick={() => choose(position.slug, null, 'recent')}>ostatnich 90 dni</button
+			>
+			<button
+				type="button"
+				aria-pressed={source === 'forgotten'}
+				onclick={() => choose(position.slug, null, 'forgotten')}>zapomnianych ulubieńców</button
+			>
+		</div>
+
 		<div class="positions" role="group" aria-label="Popularność artystów">
 			{#each POSITIONS as option (option.slug)}
 				<button
@@ -171,8 +200,9 @@
 
 	{#if data.pending > 0}
 		<p class="muted" role="status">
-			Szukamy podobnych do {data.pending} z {data.seeds} ostatnio słuchanych artystów. Lista uzupełni
-			się sama.
+			Szukamy podobnych do {data.pending} z {data.seeds}
+			{source === 'forgotten' ? 'zapomnianych ulubieńców' : 'ostatnio słuchanych artystów'}. Lista
+			uzupełni się sama.
 		</p>
 	{/if}
 
@@ -201,6 +231,10 @@
 					</li>
 				{/each}
 			</ol>
+		{:else if source === 'forgotten' && data.seeds === 0}
+			<p class="lead">
+				Ta osoba nie ma jeszcze zapomnianych ulubieńców, więc nie ma czego odkopywać.
+			</p>
 		{:else if data.pending === 0}
 			<p class="lead">Nic nie pasuje do tych filtrów.</p>
 			{#if data.missing_data > 0}
@@ -259,6 +293,32 @@
 
 	.actions {
 		margin-top: var(--space-5);
+	}
+
+	.sources {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2);
+		margin-bottom: var(--space-4);
+	}
+
+	.sources button {
+		padding: var(--space-1) var(--space-3);
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		background: var(--surface);
+		cursor: pointer;
+	}
+
+	.sources button:hover {
+		border-color: var(--accent);
+	}
+
+	.sources button[aria-pressed='true'] {
+		border-color: var(--accent);
+		color: var(--accent-strong);
+		font-weight: 600;
 	}
 
 	/* cztery równe pola w jednym rzędzie, także na telefonie */
