@@ -23,6 +23,7 @@ from .config import settings
 from .db import engine
 from .duet import Duet, duet
 from .eras import UserEras, user_eras
+from .forgotten import Forgotten, forgotten, hide_artist, unhide_artist
 from .friends import FriendSuggestion, user_friends
 from .genre_eras import UserGenreEras, user_genre_eras
 from .importer import (
@@ -256,6 +257,40 @@ def genre_eras(nick: str, db: Db) -> UserGenreEras:
         raise HTTPException(status_code=404, detail="not_imported") from None
     except ImportInProgress:
         raise HTTPException(status_code=409, detail="import_in_progress") from None
+
+
+@api.get("/users/{nick}/forgotten")
+def forgotten_view(nick: str, db: Db) -> Forgotten:
+    """Zapomniani ulubieńcy: artyści z dawnym szczytem i długą przerwą, bez ukrytych."""
+    try:
+        return forgotten(db, normalize_username(nick))
+    except NotImported:
+        raise HTTPException(status_code=404, detail="not_imported") from None
+    except ImportInProgress:
+        raise HTTPException(status_code=409, detail="import_in_progress") from None
+
+
+def _set_hidden(nick: str, artist_id: int, db: Engine, hidden: bool) -> None:
+    try:
+        (hide_artist if hidden else unhide_artist)(db, normalize_username(nick), artist_id)
+    except ArtistNotFound:
+        raise HTTPException(status_code=404, detail="artist_not_found") from None
+    except NotImported:
+        raise HTTPException(status_code=404, detail="not_imported") from None
+    except ImportInProgress:
+        raise HTTPException(status_code=409, detail="import_in_progress") from None
+
+
+@api.post("/users/{nick}/hidden-artists/{artist_id}", status_code=204)
+def hide(nick: str, artist_id: int, db: Db) -> None:
+    """„Nie pokazuj”: artysta znika z zapomnianych ulubieńców tej osoby."""
+    _set_hidden(nick, artist_id, db, hidden=True)
+
+
+@api.delete("/users/{nick}/hidden-artists/{artist_id}", status_code=204)
+def unhide(nick: str, artist_id: int, db: Db) -> None:
+    """Cofa „Nie pokazuj”."""
+    _set_hidden(nick, artist_id, db, hidden=False)
 
 
 app.include_router(api)

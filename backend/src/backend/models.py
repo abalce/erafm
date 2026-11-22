@@ -155,6 +155,16 @@ class FirstListen(Base):
     total_plays: Mapped[int] = mapped_column(Integer)
 
 
+class HiddenArtist(Base):
+    """Artysta, którego osoba nie chce widzieć wśród zapomnianych ulubieńców."""
+
+    __tablename__ = "hidden_artist"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("lfm_user.id"), primary_key=True)
+    artist_id: Mapped[int] = mapped_column(ForeignKey("artist.id"), primary_key=True)
+    hidden_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class SyncJob(Base):
     """Zadanie importu historii; pozwala wznowić przerwany import od zapisanej strony."""
 
