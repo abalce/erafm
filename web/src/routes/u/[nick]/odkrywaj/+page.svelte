@@ -4,6 +4,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { ApiError, getRecommendations, type Popularity, type Recommendations } from '#lib/api.ts';
+	import ForgottenList from '#lib/ForgottenList.svelte';
 	import { formatList, formatListeners } from '#lib/format.ts';
 	import { canRetry, errorMessage } from '#lib/messages.ts';
 
@@ -24,6 +25,8 @@
 	];
 
 	const nick = $derived(page.params.nick ?? '');
+	// Widok żyje w adresie (?widok=zapomniani), więc „wstecz” wraca do rekomendacji
+	const mode = $derived(page.url.searchParams.get('widok') === 'zapomniani' ? 'forgotten' : 'new');
 	// Wybór żyje w adresie: link można komuś wysłać, a „wstecz” cofa zmianę filtra
 	const position = $derived(
 		POSITIONS.find((p) => p.slug === page.url.searchParams.get('popularnosc')) ?? POSITIONS[1]
@@ -39,6 +42,8 @@
 	let attempt = $state(0);
 
 	$effect(() => {
+		// Zapomnianych pobiera ich własny komponent
+		if (mode === 'forgotten') return;
 		const current = nick;
 		const popularity = position.value;
 		const currentTag = tag;
@@ -84,6 +89,13 @@
 		goto(`${resolve('/u/[nick]/odkrywaj', { nick })}${suffix}`, { reset: false });
 	}
 
+	function showMode(next: 'new' | 'forgotten') {
+		// Filtry rekomendacji nie dotyczą zapomnianych, więc przełączenie je zeruje
+		const suffix = next === 'forgotten' ? '?widok=zapomniani' : '';
+		// eslint-disable-next-line svelte/no-navigation-without-resolve
+		goto(`${resolve('/u/[nick]/odkrywaj', { nick })}${suffix}`, { reset: false });
+	}
+
 	const youtube = (name: string) =>
 		`https://www.youtube.com/results?search_query=${encodeURIComponent(name)}`;
 </script>
@@ -94,10 +106,23 @@
 
 <section>
 	<h1>{nick}</h1>
-	<p class="lead">Nowi artyści podobni do tego, czego ta osoba słucha ostatnio.</p>
+	<p class="lead">
+		{mode === 'forgotten'
+			? 'Artyści, których kiedyś słuchano bez przerwy, a potem przestano.'
+			: 'Nowi artyści podobni do tego, czego ta osoba słucha ostatnio.'}
+	</p>
+	<div class="modes" role="group" aria-label="Co odkrywać">
+		<button type="button" aria-pressed={mode === 'new'} onclick={() => showMode('new')}>Nowi</button
+		>
+		<button type="button" aria-pressed={mode === 'forgotten'} onclick={() => showMode('forgotten')}
+			>Zapomniani</button
+		>
+	</div>
 </section>
 
-{#if view.kind === 'loading'}
+{#if mode === 'forgotten'}
+	<ForgottenList {nick} />
+{:else if view.kind === 'loading'}
 	<p class="muted" role="status">Ładowanie…</p>
 {:else if view.kind === 'error'}
 	<section class="problem">
@@ -205,6 +230,31 @@
 
 	.problem {
 		max-width: 36rem;
+	}
+
+	.modes {
+		display: inline-flex;
+		margin-top: var(--space-4);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-small);
+		overflow: hidden;
+	}
+
+	.modes button {
+		padding: var(--space-2) var(--space-5);
+		border: none;
+		background: var(--surface);
+		cursor: pointer;
+	}
+
+	.modes button + button {
+		border-left: 1px solid var(--border);
+	}
+
+	.modes button[aria-pressed='true'] {
+		background: var(--accent);
+		color: var(--on-accent);
+		font-weight: 600;
 	}
 
 	.actions {

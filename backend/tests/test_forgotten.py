@@ -196,3 +196,16 @@ def test_unknown_person(client: TestClient) -> None:
         client.post("/api/users/nikt/hidden-artists/1"),
     ):
         assert (response.status_code, response.json()) == (404, {"detail": "not_imported"})
+
+
+def test_unhide_passes_cors(client: TestClient) -> None:
+    # Frontend z innego adresu (lokalnie) musi móc wysłać DELETE, nie tylko GET i POST
+    response = client.options(
+        "/api/users/ala/hidden-artists/1",
+        headers={
+            "Origin": "http://localhost:5173",
+            "Access-Control-Request-Method": "DELETE",
+        },
+    )
+
+    assert response.status_code == 200

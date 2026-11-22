@@ -2,7 +2,7 @@ import { PUBLIC_API_URL } from '$app/env/public';
 
 // Kształty odpowiedzi API; ich źródłem są modele Pydantic w backendzie
 // (backend/src/backend/importer.py, stats.py, eras.py, today.py, duet.py, infection.py,
-// compat.py, artist.py, friends.py, recommend.py i genre_eras.py)
+// compat.py, artist.py, friends.py, recommend.py, genre_eras.py i forgotten.py)
 
 export type ImportState = 'pending' | 'running' | 'done' | 'failed';
 
@@ -296,6 +296,40 @@ export interface UserGenreEras {
 	silences: Silence[];
 }
 
+export interface ForgottenArtist {
+	artist_id: number;
+	name: string;
+	image_url: string | null;
+	total_plays: number;
+	/** Odsłuchy w najlepszych 4 kolejnych tygodniach */
+	peak_plays: number;
+	/** Poniedziałek pierwszego tygodnia szczytu, w którym artysta grał */
+	peak_start: string;
+	/** Niedziela ostatniego tygodnia szczytu */
+	peak_end: string;
+	/** Ostatni odsłuch (znacznik czasu) */
+	last_at: string;
+	/** Dni kalendarzowe od ostatniego odsłuchu do ostatniego scrobbla osoby */
+	days_since: number;
+	score: number;
+	top_tracks: { name: string; plays: number }[];
+	/** Odsłuchy w miesiącach z `Forgotten.months`, ten sam indeks */
+	monthly: number[];
+}
+
+/** Artyści, których kiedyś katowano, a od dawna się ich nie słucha */
+export interface Forgotten {
+	username: string;
+	last_scrobble_at: string | null;
+	/** Pierwsze dni miesięcy od pierwszego do ostatniego scrobbla osoby */
+	months: string[];
+	/** Wszyscy spełniający progi, bez ukrytych */
+	candidates: number;
+	items: ForgottenArtist[];
+	/** Ukryci przez „Nie pokazuj”, od ostatnio ukrytego */
+	hidden: { artist_id: number; name: string }[];
+}
+
 /** Błąd z API. `code` to kod w snake_case z backendu; polskie teksty są w `messages.ts`. */
 export class ApiError extends Error {
 	readonly code: string;
@@ -328,6 +362,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 		}
 		throw new ApiError(code, response.status);
 	}
+	// 204: odpowiedź bez treści (np. ukrycie artysty)
+	if (response.status === 204) return undefined as T;
 	return (await response.json()) as T;
 }
 
@@ -383,4 +419,15 @@ export function getRecommendations(
 
 export function getGenreEras(nick: string): Promise<UserGenreEras> {
 	return request(`${userPath(nick)}/genre-eras`);
+}
+
+export function getForgotten(nick: string): Promise<Forgotten> {
+	return request(`${userPath(nick)}/forgotten`);
+}
+
+/** „Nie pokazuj” (`hidden: true`) albo jego cofnięcie */
+export function setHidden(nick: string, artistId: number, hidden: boolean): Promise<void> {
+	return request(`${userPath(nick)}/hidden-artists/${artistId}`, {
+		method: hidden ? 'POST' : 'DELETE'
+	});
 }
