@@ -611,7 +611,6 @@
 	}
 
 	.score {
-		font-family: var(--font-display);
 		font-size: clamp(3rem, 12vw, 5rem);
 		font-weight: 600;
 		line-height: 1;

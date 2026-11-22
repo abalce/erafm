@@ -2,11 +2,12 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { ApiError, getStats, type UserStats } from '#lib/api.ts';
-	import { formatDate, formatNumber } from '#lib/format.ts';
+	import { formatDate, formatNumber, formatPlays } from '#lib/format.ts';
 	import { watchImport } from '#lib/importWatch.ts';
 	import { canRetry, errorMessage } from '#lib/messages.ts';
 	import MonthlyChart from '#lib/MonthlyChart.svelte';
 	import OnThisDay from '#lib/OnThisDay.svelte';
+	import { setPlayer, type PlayerState } from '#lib/player.svelte.ts';
 	import TopList from '#lib/TopList.svelte';
 
 	type View =
@@ -61,6 +62,36 @@
 			stop();
 		};
 	});
+
+	// Pasek statusu okna i przycisk ▶ (najczęściej grany utwór)
+	function playerState(view: View): Omit<PlayerState, 'route'> {
+		switch (view.kind) {
+			case 'loading':
+				return { status: 'Łączenie z Last.fm…', counter: '', listen: null };
+			case 'importing':
+				return { status: `Pobieranie historii… ${view.progress}%`, counter: '', listen: null };
+			case 'error':
+				return { status: 'Błąd', counter: '', listen: null };
+			case 'ready': {
+				const top = view.stats.top_tracks[0];
+				return {
+					status: view.refreshing
+						? 'Sprawdzanie nowych odsłuchów…'
+						: view.refreshFailed
+							? 'Dane z ostatniego udanego pobrania'
+							: 'Gotowe',
+					counter: formatPlays(view.stats.totals.scrobbles),
+					listen: top
+						? { label: `${top.artist_name} – ${top.name}`, query: `${top.artist_name} ${top.name}` }
+						: null
+				};
+			}
+		}
+	}
+
+	$effect(() => {
+		setPlayer(page.route.id, playerState(view));
+	});
 </script>
 
 <svelte:head>
@@ -83,77 +114,85 @@
 		</p>
 	</section>
 {:else if view.kind === 'ready'}
-	{@const totals = view.stats.totals}
-	<section>
-		<h1>{view.stats.display_name}</h1>
-		{#if view.refreshing}
-			<p class="muted" role="status">Sprawdzamy, czy doszły nowe odsłuchy…</p>
-		{:else if view.refreshFailed}
-			<p class="muted" role="status">
-				Nie udało się pobrać najnowszych odsłuchów. Pokazujemy dane z ostatniego udanego pobrania.
-			</p>
-		{/if}
+	{@const stats = view.stats}
+	{@const totals = stats.totals}
+	<div class="layout" class:solo={totals.scrobbles === 0}>
+		<div class="main">
+			<header>
+				<p class="eyebrow">Profil Last.fm</p>
+				<h1>{stats.display_name}</h1>
+				{#if view.refreshing}
+					<p class="muted note" role="status">Sprawdzamy, czy doszły nowe odsłuchy…</p>
+				{:else if view.refreshFailed}
+					<p class="muted note" role="status">
+						Nie udało się pobrać najnowszych odsłuchów. Pokazujemy dane z ostatniego udanego
+						pobrania.
+					</p>
+				{/if}
+			</header>
 
-		<dl class="totals">
-			<div class="stat">
-				<dt>Odsłuchy</dt>
-				<dd>{formatNumber(totals.scrobbles)}</dd>
-			</div>
-			<div class="stat">
-				<dt>Artyści</dt>
-				<dd>{formatNumber(totals.artists)}</dd>
-			</div>
-			<div class="stat">
-				<dt>Utwory</dt>
-				<dd>{formatNumber(totals.tracks)}</dd>
-			</div>
-			<div class="stat">
-				<dt>Pierwszy odsłuch</dt>
-				<dd class="date">
-					{totals.first_scrobble_at ? formatDate(totals.first_scrobble_at) : 'brak'}
-				</dd>
-			</div>
-		</dl>
+			<dl class="totals">
+				<div class="stat">
+					<dt class="eyebrow">Odsłuchy</dt>
+					<dd>{formatNumber(totals.scrobbles)}</dd>
+				</div>
+				<div class="stat">
+					<dt class="eyebrow">Artyści</dt>
+					<dd>{formatNumber(totals.artists)}</dd>
+				</div>
+				<div class="stat">
+					<dt class="eyebrow">Utwory</dt>
+					<dd>{formatNumber(totals.tracks)}</dd>
+				</div>
+				<div class="stat">
+					<dt class="eyebrow">Pierwszy odsłuch</dt>
+					<dd class="date">
+						{totals.first_scrobble_at ? formatDate(totals.first_scrobble_at) : 'brak'}
+					</dd>
+				</div>
+			</dl>
 
-		{#if totals.scrobbles === 0}
-			<p class="muted">To konto nie ma jeszcze żadnych odsłuchów na Last.fm.</p>
-		{/if}
-	</section>
+			{#if totals.scrobbles === 0}
+				<p class="muted">To konto nie ma jeszcze żadnych odsłuchów na Last.fm.</p>
+			{:else}
+				<!-- ?date=RRRR-MM-DD w adresie pokazuje inny dzień, np. na pokaz -->
+				<OnThisDay {nick} date={page.url.searchParams.get('date')} />
 
-	{#if totals.scrobbles > 0}
-		<!-- ?date=RRRR-MM-DD w adresie pokazuje inny dzień, np. na pokaz -->
-		<OnThisDay {nick} date={page.url.searchParams.get('date')} />
-
-		<section>
-			<h2>Odsłuchy miesiąc po miesiącu</h2>
-			<MonthlyChart data={view.stats.monthly} />
-		</section>
-
-		<div class="columns">
-			<section>
-				<h2>Najczęściej słuchani artyści</h2>
-				<TopList
-					items={view.stats.top_artists.map((artist) => ({
-						id: artist.id,
-						name: artist.name,
-						plays: artist.plays,
-						imageUrl: artist.image_url
-					}))}
-				/>
-			</section>
-			<section>
-				<h2>Najczęściej słuchane utwory</h2>
-				<TopList
-					items={view.stats.top_tracks.map((track) => ({
-						id: track.id,
-						name: track.name,
-						detail: track.artist_name,
-						plays: track.plays
-					}))}
-				/>
-			</section>
+				<section>
+					<h2>Odsłuchy miesiąc po miesiącu</h2>
+					<MonthlyChart data={stats.monthly} />
+				</section>
+			{/if}
 		</div>
-	{/if}
+
+		{#if totals.scrobbles > 0}
+			<!-- Panel jak lista utworów w odtwarzaczu: na komputerze po prawej, na telefonie pod treścią -->
+			<aside class="playlist" aria-label="Najczęściej słuchane">
+				<section>
+					<h2>Najczęściej słuchani artyści</h2>
+					<TopList
+						items={stats.top_artists.map((artist) => ({
+							id: artist.id,
+							name: artist.name,
+							plays: artist.plays,
+							imageUrl: artist.image_url
+						}))}
+					/>
+				</section>
+				<section>
+					<h2>Najczęściej słuchane utwory</h2>
+					<TopList
+						items={stats.top_tracks.map((track) => ({
+							id: track.id,
+							name: track.name,
+							detail: track.artist_name,
+							plays: track.plays
+						}))}
+					/>
+				</section>
+			</aside>
+		{/if}
+	</div>
 {:else}
 	<section class="problem">
 		<h1>{nick}</h1>
@@ -168,24 +207,64 @@
 {/if}
 
 <style>
-	section {
-		padding-top: var(--space-5);
-	}
-
 	h1 {
-		font-size: clamp(2rem, 6vw, 3rem);
+		font-size: clamp(1.75rem, 6cqi, 2.75rem);
 		overflow-wrap: anywhere;
 	}
 
 	h2 {
 		margin-bottom: var(--space-4);
-		font-size: 1.375rem;
+		font-size: 1.25rem;
 	}
 
-	.columns {
+	/* Treść i panel z listami obok siebie, gdy ekran jest szeroki */
+	.layout {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
-		gap: 0 var(--space-6);
+		grid-template-columns: minmax(0, 1fr) 20rem;
+		gap: var(--space-5);
+		align-items: start;
+	}
+
+	.layout.solo {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	@container screen (max-width: 46rem) {
+		.layout {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+
+	.main section {
+		padding-top: var(--space-5);
+	}
+
+	.note {
+		margin-top: var(--space-2);
+	}
+
+	.playlist {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-5);
+		padding: var(--space-3);
+		border: 1px solid #2a2e36;
+		border-radius: var(--radius);
+		/* Góra lekko przejrzysta: prześwituje przez nią wizualizacja okna */
+		background: linear-gradient(rgb(20 22 28 / 0.75), #0a0b0e 24rem);
+	}
+
+	/* Nagłówek listy jak błyszczący pasek nad playlistą */
+	.playlist h2 {
+		margin-bottom: var(--space-2);
+		padding: var(--space-1) var(--space-3);
+		border: 1px solid var(--glass-edge);
+		border-radius: 3px;
+		background: var(--glass);
+		color: var(--glass-text);
+		font-family: var(--font-body);
+		font-size: 0.875rem;
+		text-shadow: 0 1px 1px #000000;
 	}
 
 	.lead {
@@ -207,9 +286,9 @@
 
 	progress {
 		flex: 1;
-		height: 0.75rem;
-		border: none;
-		border-radius: 999px;
+		height: 0.875rem;
+		border: 1px solid var(--border-strong);
+		border-radius: 3px;
 		background: var(--surface-raised);
 		overflow: hidden;
 		appearance: none;
@@ -219,56 +298,52 @@
 		background: var(--surface-raised);
 	}
 
+	/* Zielone kratki jak pasek postępu z tamtych lat */
 	progress::-webkit-progress-value {
-		background: var(--accent);
-		border-radius: 999px;
+		background: repeating-linear-gradient(90deg, var(--accent) 0 8px, transparent 8px 10px);
 		transition: width 0.4s ease;
 	}
 
 	progress::-moz-progress-bar {
-		background: var(--accent);
-		border-radius: 999px;
+		background: repeating-linear-gradient(90deg, var(--accent) 0 8px, transparent 8px 10px);
 	}
 
 	.percent {
 		min-width: 3.5ch;
 		font-variant-numeric: tabular-nums;
-		font-weight: 600;
+		font-weight: 700;
 		text-align: right;
 	}
 
 	.totals {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
 		gap: var(--space-3);
-		margin: var(--space-5) 0;
+		margin: var(--space-5) 0 0;
 	}
 
 	.stat {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-2);
-		padding: var(--space-4);
+		gap: var(--space-1);
+		padding: var(--space-3);
 		border: 1px solid var(--border);
 		border-radius: var(--radius);
-		background: var(--surface);
-	}
-
-	dt {
-		color: var(--text-muted);
-		font-size: 0.875rem;
+		/* Przyciemnione szkło nad wizualizacją okna */
+		background: rgb(11 17 32 / 0.62);
+		box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07);
 	}
 
 	dd {
 		margin: 0;
-		font-family: var(--font-display);
-		font-size: 2rem;
+		font-size: 1.75rem;
+		font-weight: 700;
 		font-variant-numeric: tabular-nums;
-		line-height: 1.1;
+		line-height: 1.15;
 	}
 
 	dd.date {
-		font-size: 1.25rem;
+		font-size: 0.9375rem;
 		line-height: 1.3;
 	}
 

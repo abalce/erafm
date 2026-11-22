@@ -26,7 +26,7 @@
 	</p>
 
 	<form onsubmit={openProfile} novalidate>
-		<label for="nick">Nick Last.fm</label>
+		<label class="eyebrow" for="nick">Nick Last.fm</label>
 		<div class="row">
 			<input
 				id="nick"
@@ -99,8 +99,6 @@
 	label {
 		display: block;
 		margin-bottom: var(--space-2);
-		font-size: 0.875rem;
-		font-weight: 600;
 	}
 
 	.row {
@@ -162,7 +160,7 @@
 	}
 
 	.tile:hover {
-		border-color: var(--accent);
+		border-color: var(--border-strong);
 		background: var(--surface-raised);
 		color: var(--text);
 	}
