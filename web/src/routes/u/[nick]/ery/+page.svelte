@@ -11,10 +11,12 @@
 		formatDay,
 		formatDuration,
 		formatMonthRange,
+		formatCount,
 		formatPercent,
 		formatPlays
 	} from '#lib/format.ts';
 	import { canRetry, errorMessage } from '#lib/messages.ts';
+	import { setPlayer, type PlayerState } from '#lib/player.svelte.ts';
 	import TopList from '#lib/TopList.svelte';
 
 	type View =
@@ -103,6 +105,39 @@
 		if (item.genre) return item.kind === 'era' ? `Okres ${item.genre.tag}` : item.genre.tag;
 		return item.kind === 'era' ? `Era ${item.era.artist_name}` : item.era.artist_name;
 	}
+
+	// Pasek okna: ▶ gra coś z ostatniej ery (ery są posortowane od najstarszej). Era artysty:
+	// jej najczęściej grany utwór; era gatunku: jej najczęściej słuchany artysta
+	function playerState(): Omit<PlayerState, 'route'> {
+		if (view.kind === 'loading') return { status: 'Ładowanie…', counter: '', listen: null };
+		if (view.kind === 'error') return { status: 'Błąd', counter: '', listen: null };
+		const last = eras.at(-1);
+		let listen: PlayerState['listen'] = null;
+		if (last?.genre) {
+			const artist = last.genre.top_artists[0]?.name;
+			listen = {
+				title: 'Ostatnia era',
+				label: artist ? `${last.genre.tag} – ${artist}` : last.genre.tag,
+				query: artist ?? last.genre.tag
+			};
+		} else if (last) {
+			const track = last.era.top_tracks[0]?.name;
+			listen = {
+				title: 'Ostatnia era',
+				label: track ? `${last.era.artist_name} – ${track}` : last.era.artist_name,
+				query: track ? `${last.era.artist_name} ${track}` : last.era.artist_name
+			};
+		}
+		return {
+			status: 'Gotowe',
+			counter: eras.length > 0 ? formatCount(eras.length, ['era', 'ery', 'er']) : '',
+			listen
+		};
+	}
+
+	$effect(() => {
+		setPlayer(page.route.id, playerState());
+	});
 </script>
 
 <svelte:head>
@@ -205,7 +240,7 @@
 			? 'Okresy, w których jeden gatunek wyraźnie przeważał nad resztą.'
 			: 'Okresy, w których jeden artysta wyraźnie przeważał nad resztą.'}
 	</p>
-	<div class="modes" role="group" aria-label="Rodzaj er">
+	<div class="modes segmented" role="group" aria-label="Rodzaj er">
 		<button type="button" aria-pressed={mode === 'artists'} onclick={() => showMode('artists')}
 			>Artyści</button
 		>
@@ -288,29 +323,9 @@
 		font-size: 1.375rem;
 	}
 
+	/* Wygląd przełącznika jest wspólny, w app.css */
 	.modes {
-		display: inline-flex;
 		margin-top: var(--space-4);
-		border: 1px solid var(--border);
-		border-radius: var(--radius-small);
-		overflow: hidden;
-	}
-
-	.modes button {
-		padding: var(--space-2) var(--space-5);
-		border: none;
-		background: var(--surface);
-		cursor: pointer;
-	}
-
-	.modes button + button {
-		border-left: 1px solid var(--border);
-	}
-
-	.modes button[aria-pressed='true'] {
-		background: var(--accent);
-		color: var(--on-accent);
-		font-weight: 600;
 	}
 
 	.lead {

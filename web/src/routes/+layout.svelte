@@ -1,18 +1,21 @@
 <script lang="ts">
-	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import favicon from '#lib/assets/favicon.svg';
+	import PlayerWindow from '#lib/PlayerWindow.svelte';
+	import { isValidUsername } from '#lib/username.ts';
 	import '../app.css';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
 
-	// Podstrony profilu stoją w oknie odtwarzacza na ciemnym pulpicie: okno ma własny
-	// pasek tytułu, więc logo w nagłówku znika
-	const inWindow = $derived(page.route.id?.startsWith('/u/') ?? false);
-
-	$effect(() => {
-		document.body.classList.toggle('desktop', inWindow);
+	// Każda strona stoi w jednym oknie odtwarzacza, więc przy przejściu między zakładkami okno
+	// się nie przebudowuje. Okno pokazuje zakładki osoby z adresu: profilu (/u/nick/…) albo
+	// pierwszej osoby z Duetu (/duet?u=nick1,nick2). Na starcie i w Duecie bez nicku nikogo
+	const nick = $derived.by(() => {
+		if (page.params.nick) return page.params.nick;
+		if (!page.route.id?.startsWith('/duet')) return null;
+		const first = page.url.searchParams.get('u')?.split(',')[0].trim().toLowerCase() ?? '';
+		return isValidUsername(first) ? first : null;
 	});
 </script>
 
@@ -21,84 +24,39 @@
 	<link rel="icon" href={favicon} />
 </svelte:head>
 
-<div class="page" class:in-window={inWindow}>
-	{#if !inWindow}
-		<header>
-			<a class="wordmark" href={resolve('/')}>era<span>fm</span></a>
-		</header>
-	{/if}
-
-	<main>
+<div class="page">
+	<PlayerWindow {nick}>
 		{@render children()}
-	</main>
+	</PlayerWindow>
 
-	<footer class="muted">
+	<footer>
 		Dane o odsłuchach pochodzą z <a href="https://www.last.fm" rel="external">Last.fm</a>.
 	</footer>
 </div>
 
 <style>
 	.page {
-		position: relative;
-		isolation: isolate;
 		display: flex;
 		flex-direction: column;
 		min-height: 100vh;
-		max-width: var(--page-width);
-		margin: 0 auto;
-		padding: 0 var(--space-4);
-	}
-
-	.page.in-window {
 		max-width: 76rem;
-		padding-top: var(--space-5);
+		margin: 0 auto;
+		padding: var(--space-5) var(--space-4) 0;
 	}
 
-	header {
-		padding: var(--space-5) 0;
-	}
-
-	.wordmark {
-		font-family: var(--font-mono);
-		font-size: 1.375rem;
-		font-weight: 600;
-		letter-spacing: -0.04em;
-		color: var(--text);
-		text-decoration: none;
-	}
-
-	.wordmark span {
-		color: var(--accent);
-	}
-
-	main {
-		flex: 1;
-		padding-bottom: var(--space-7);
-	}
-
-	.in-window main {
-		padding-bottom: var(--space-4);
-	}
-
+	/* Pod oknem, na ciemnym pulpicie: biały tekst zamiast szarego i niebieskiego */
 	footer {
 		padding: var(--space-5) 0;
-		border-top: 1px solid var(--border);
+		color: #ffffff;
 		font-size: 0.875rem;
 	}
 
-	/* Na ciemnym pulpicie: biały tekst zamiast szarego i zielonego */
-	.in-window footer {
-		padding-top: var(--space-2);
-		border-top: none;
-		color: #ffffff;
-	}
-
-	.in-window footer a {
+	footer a {
 		color: #ffffff;
 	}
 
 	@media (max-width: 47.99rem) {
-		.page.in-window {
+		.page {
 			padding: var(--space-2) var(--space-2) 0;
 		}
 	}

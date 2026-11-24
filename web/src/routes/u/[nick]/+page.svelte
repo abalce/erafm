@@ -82,7 +82,11 @@
 							: 'Gotowe',
 					counter: formatPlays(view.stats.totals.scrobbles),
 					listen: top
-						? { label: `${top.artist_name} – ${top.name}`, query: `${top.artist_name} ${top.name}` }
+						? {
+								title: 'Najczęściej grane',
+								label: `${top.artist_name} – ${top.name}`,
+								query: `${top.artist_name} ${top.name}`
+							}
 						: null
 				};
 			}

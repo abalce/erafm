@@ -2,6 +2,8 @@
 	import { PUBLIC_DEMO_USERS } from '$app/env/public';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
+	import { setPlayer } from '#lib/player.svelte.ts';
 	import { isValidUsername } from '#lib/username.ts';
 
 	let nick = $state('');
@@ -17,6 +19,11 @@
 		}
 		goto(resolve('/u/[nick]', { nick: trimmed }));
 	}
+
+	// Pasek okna: nikt jeszcze nie jest wybrany, więc przyciski są wyszarzone
+	$effect(() => {
+		setPlayer(page.route.id, { status: 'Wpisz nick Last.fm', counter: '', listen: null });
+	});
 </script>
 
 <section class="hero">
@@ -79,7 +86,7 @@
 
 <style>
 	.hero {
-		padding: var(--space-6) 0 var(--space-5);
+		padding: var(--space-5) 0;
 		max-width: 38rem;
 	}
 
@@ -107,21 +114,10 @@
 		gap: var(--space-3);
 	}
 
+	/* Wygląd pola (ciemne pole wyszukiwania) jest wspólny, w app.css */
 	input {
 		flex: 1 1 14rem;
 		min-width: 0;
-		padding: var(--space-3) var(--space-4);
-		border: 1px solid var(--border);
-		border-radius: var(--radius-small);
-		background: var(--surface);
-	}
-
-	input::placeholder {
-		color: var(--text-muted);
-	}
-
-	input[aria-invalid='true'] {
-		border-color: var(--danger);
 	}
 
 	.error {
@@ -147,6 +143,8 @@
 		list-style: none;
 	}
 
+	/* Szklane kafelki jak liczby na profilu; po najechaniu świecą na niebiesko, bo da się
+	   je kliknąć */
 	.tile {
 		display: flex;
 		flex-direction: column;
@@ -154,14 +152,17 @@
 		padding: var(--space-4);
 		border: 1px solid var(--border);
 		border-radius: var(--radius);
-		background: var(--surface);
+		background: rgb(11 17 32 / 0.62);
+		box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07);
 		color: var(--text);
 		text-decoration: none;
 	}
 
 	.tile:hover {
-		border-color: var(--border-strong);
-		background: var(--surface-raised);
+		border-color: var(--glow-line);
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.07),
+			0 0 10px var(--glow);
 		color: var(--text);
 	}
 

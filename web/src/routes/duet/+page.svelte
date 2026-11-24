@@ -18,6 +18,7 @@
 	import { formatCount, formatDay, formatPercent, formatPlays } from '#lib/format.ts';
 	import { watchImport, type ImportState } from '#lib/importWatch.ts';
 	import { canRetry, errorMessage } from '#lib/messages.ts';
+	import { setPlayer, type PlayerState } from '#lib/player.svelte.ts';
 	import TopList from '#lib/TopList.svelte';
 	import { isValidUsername } from '#lib/username.ts';
 
@@ -182,6 +183,45 @@
 			(a, b) => b.target_plays - a.target_plays || a.artist_id - b.artist_id
 		);
 	}
+
+	// Pasek okna: postęp pobierania obu historii, potem zgodność; ▶ gra wspólnego ulubieńca
+	function playerState(): Omit<PlayerState, 'route'> {
+		const idle = { counter: '', listen: null };
+		if (!pair) return { status: 'Wpisz dwa nicki Last.fm', ...idle };
+		if (duetError || failed.length > 0) return { status: 'Błąd', ...idle };
+		if (!duet) {
+			const states = pair.map((nick) => people[nick]);
+			if (states.every((state) => state?.kind === 'ready')) {
+				return { status: 'Liczenie zgodności…', ...idle };
+			}
+			if (!states.some((state) => state?.kind === 'importing')) {
+				return { status: 'Sprawdzanie historii…', ...idle };
+			}
+			// Gotowa historia liczy się jako 100%, więc procent rośnie aż do końca obu importów
+			const percent = states.map((state) =>
+				state?.kind === 'ready' ? 100 : state?.kind === 'importing' ? state.progress : 0
+			);
+			return {
+				status: `Pobieranie historii… ${Math.round((percent[0] + percent[1]) / 2)}%`,
+				...idle
+			};
+		}
+		const compat = duet.compatibility;
+		const top = compat.connecting[0];
+		return {
+			status: `Zgodność ${formatPercent(compat.similarity)}`,
+			counter: formatCount(compat.shared_artists, [
+				'wspólny artysta',
+				'wspólni artyści',
+				'wspólnych artystów'
+			]),
+			listen: top ? { title: 'Wspólny ulubieniec', label: top.name, query: top.name } : null
+		};
+	}
+
+	$effect(() => {
+		setPlayer(page.route.id, playerState());
+	});
 </script>
 
 <svelte:head>
@@ -231,7 +271,7 @@
 			/>
 			{#if list.length > SHOWN_INFECTIONS}
 				<button
-					class="more"
+					class="chip more"
 					type="button"
 					onclick={() => (expanded = { ...expanded, [side.source]: !open })}
 				>
@@ -283,7 +323,7 @@
 							<li>
 								<button
 									type="button"
-									class="friend"
+									class="chip"
 									aria-pressed={second.trim().toLowerCase() === friend.username}
 									onclick={() => {
 										second = friend.username;
@@ -506,11 +546,8 @@
 		font-weight: 600;
 	}
 
+	/* Pole siedzi w pogrubionej etykiecie; wygląd pola jest wspólny, w app.css */
 	input {
-		padding: var(--space-3) var(--space-4);
-		border: 1px solid var(--border);
-		border-radius: var(--radius-small);
-		background: var(--surface);
 		font-weight: 400;
 	}
 
@@ -527,25 +564,14 @@
 		list-style: none;
 	}
 
-	.friend {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-2);
-		padding: var(--space-1) var(--space-3);
-		border: 1px solid var(--border);
-		border-radius: 999px;
-		background: var(--surface);
-		cursor: pointer;
-	}
-
-	.friend:hover,
-	.friend[aria-pressed='true'] {
-		border-color: var(--accent);
-	}
-
 	.known {
 		color: var(--accent);
 		font-size: 0.75rem;
+	}
+
+	/* Zielony na niebieskiej pigułce nie miałby kontrastu */
+	.chip[aria-pressed='true'] .known {
+		color: var(--on-primary);
 	}
 
 	.error {
@@ -671,15 +697,6 @@
 
 	.more {
 		margin-top: var(--space-3);
-		padding: var(--space-2) var(--space-4);
-		border: 1px solid var(--border);
-		border-radius: var(--radius-small);
-		background: var(--surface);
-		cursor: pointer;
-	}
-
-	.more:hover {
-		border-color: var(--accent);
 	}
 
 	.highlight {

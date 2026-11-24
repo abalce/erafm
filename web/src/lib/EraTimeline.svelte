@@ -307,7 +307,7 @@
 <div class="controls">
 	<p class="muted hint">Przybliżaj kółkiem myszy albo dwoma palcami, przesuwaj przeciągając.</p>
 	{#if transform.k > 1}
-		<button class="reset" type="button" onclick={showAll}>Cała historia</button>
+		<button class="chip" type="button" onclick={showAll}>Cała historia</button>
 	{/if}
 </div>
 
@@ -451,17 +451,5 @@
 
 	.hint {
 		font-size: 0.875rem;
-	}
-
-	.reset {
-		padding: var(--space-1) var(--space-3);
-		border: 1px solid var(--border);
-		border-radius: var(--radius-small);
-		background: var(--surface);
-		cursor: pointer;
-	}
-
-	.reset:hover {
-		border-color: var(--accent);
 	}
 </style>

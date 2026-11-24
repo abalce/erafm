@@ -3,6 +3,8 @@
 // nie pokazuje cudzego statusu.
 
 export interface Listen {
+	/** Skąd ten utwór na tym ekranie, np. „Najczęściej grane”, „Ostatnia era” */
+	title: string;
 	/** Co gra, np. „przemek.pro – Akropol” */
 	label: string;
 	/** Fraza do wyszukania na YouTube */

@@ -5,33 +5,66 @@
 	import favicon from '#lib/assets/favicon.svg';
 	import { player, youtubeSearch } from '#lib/player.svelte.ts';
 
-	// Okno odtwarzacza wokół podstron profilu: pasek tytułu, rząd zakładek, czarny „ekran”
+	// Okno odtwarzacza wokół każdej strony: pasek tytułu, rząd zakładek, czarny „ekran”
 	// z treścią i pasek z przyciskami ⏮ ▶ ⏭ na dole. Wygląd w duchu czarnych, błyszczących
 	// odtwarzaczy z połowy lat 2000, ale własny: bez cudzych logo i nazw.
 
 	interface Props {
-		nick: string;
+		/** Czyje zakładki pokazać; null na starcie i w Duecie bez nicku: okno bez zakładek */
+		nick: string | null;
 		children: Snippet;
 	}
 
 	let { nick, children }: Props = $props();
 
-	const tabs = $derived([
-		{ label: 'Profil', route: '/u/[nick]', href: resolve('/u/[nick]', { nick }) },
-		{ label: 'Ery', route: '/u/[nick]/ery', href: resolve('/u/[nick]/ery', { nick }) },
-		{
-			label: 'Odkrywaj',
-			route: '/u/[nick]/odkrywaj',
-			href: resolve('/u/[nick]/odkrywaj', { nick })
-		},
-		{ label: 'Duet', route: '/duet', href: `${resolve('/duet')}?u=${encodeURIComponent(nick)}` }
-	]);
+	const route = $derived(page.route.id ?? '');
+	// Duet (formularz, wynik pary i widok artysty) to jedna zakładka. Na jej stronach link
+	// prowadzi do bieżącej pary, a z pozostałych zakładek do formularza z tą osobą
+	const duetHref = $derived.by(() => {
+		const pair = route.startsWith('/duet') ? page.url.searchParams.get('u') : null;
+		const nicks = pair ? pair.split(',').map((n) => n.trim()) : [nick ?? ''];
+		return `${resolve('/duet')}?u=${nicks.map(encodeURIComponent).join(',')}`;
+	});
 
-	const current = $derived(tabs.findIndex((tab) => tab.route === page.route.id));
+	interface Tab {
+		label: string;
+		/** „page” na samej zakładce, „true” na jej podstronie (widok artysty w Duecie) */
+		current: 'page' | 'true' | undefined;
+		href: string;
+	}
+
+	const tabs: Tab[] = $derived(
+		nick === null
+			? []
+			: [
+					{
+						label: 'Profil',
+						current: route === '/u/[nick]' ? 'page' : undefined,
+						href: resolve('/u/[nick]', { nick })
+					},
+					{
+						label: 'Ery',
+						current: route === '/u/[nick]/ery' ? 'page' : undefined,
+						href: resolve('/u/[nick]/ery', { nick })
+					},
+					{
+						label: 'Odkrywaj',
+						current: route === '/u/[nick]/odkrywaj' ? 'page' : undefined,
+						href: resolve('/u/[nick]/odkrywaj', { nick })
+					},
+					{
+						label: 'Duet',
+						current: route === '/duet' ? 'page' : route.startsWith('/duet/') ? 'true' : undefined,
+						href: duetHref
+					}
+				]
+	);
+
+	const current = $derived(tabs.findIndex((tab) => tab.current !== undefined));
 	const previous = $derived(current > 0 ? tabs[current - 1] : null);
 	const next = $derived(current >= 0 && current < tabs.length - 1 ? tabs[current + 1] : null);
-	// Ozdobny suwak nad przyciskami stoi przy zakładce, na której jesteśmy
-	const progress = $derived(((Math.max(current, 0) + 0.5) / tabs.length) * 100);
+	// Ozdobny suwak nad przyciskami stoi przy zakładce, na której jesteśmy (bez zakładek: na początku)
+	const progress = $derived(current >= 0 ? ((current + 0.5) / tabs.length) * 100 : 0);
 
 	// Status ustawia strona; strona, która go nie ustawia, dostaje zwykłe „Gotowe”
 	const own = $derived(player.route === page.route.id);
@@ -44,10 +77,12 @@
 	<div class="titlebar">
 		<img src={favicon} alt="" width="16" height="16" />
 		<span class="title">Erafm</span>
-		<a class="who" href={resolve('/')} aria-label="Zmień osobę (teraz {nick})">
-			<span class="who-nick">{nick}</span>
-			<span class="who-change" aria-hidden="true">zmień</span>
-		</a>
+		{#if nick}
+			<a class="who" href={resolve('/')} aria-label="Zmień osobę (teraz {nick})">
+				<span class="who-nick">{nick}</span>
+				<span class="who-change" aria-hidden="true">zmień</span>
+			</a>
+		{/if}
 		<span class="caption" aria-hidden="true">
 			<span class="cap min"></span>
 			<span class="cap max"></span>
@@ -55,35 +90,38 @@
 		</span>
 	</div>
 
-	<!-- Zakładki w poziomym rzędzie, przyklejone u góry przy przewijaniu -->
-	<nav class="tabs" aria-label="Podstrony profilu">
-		<!-- Adresy w `tabs` są z resolve(); Duet dokleja ?u=nick, czego reguła nie rozpoznaje -->
-		<!-- eslint-disable svelte/no-navigation-without-resolve -->
-		<ul>
-			{#each tabs as tab (tab.route)}
-				<li>
-					<a href={tab.href} aria-current={tab.route === page.route.id ? 'page' : undefined}
-						>{tab.label}</a
-					>
-				</li>
-			{/each}
-		</ul>
-		<!-- eslint-enable svelte/no-navigation-without-resolve -->
-	</nav>
+	{#if tabs.length > 0}
+		<!-- Zakładki w poziomym rzędzie, przyklejone u góry przy przewijaniu -->
+		<nav class="tabs" aria-label="Podstrony profilu">
+			<!-- Adresy w `tabs` są z resolve(); Duet dokleja ?u=nick, czego reguła nie rozpoznaje -->
+			<!-- eslint-disable svelte/no-navigation-without-resolve -->
+			<ul>
+				{#each tabs as tab (tab.label)}
+					<li>
+						<a href={tab.href} aria-current={tab.current}>{tab.label}</a>
+					</li>
+				{/each}
+			</ul>
+			<!-- eslint-enable svelte/no-navigation-without-resolve -->
+		</nav>
+	{/if}
 
-	<div class="screen">
+	<main class="screen">
 		<!-- Wizualizacja jak w odtwarzaczach: dwa rozmyte wiry kręcące się w przeciwne strony -->
 		<div class="visual" aria-hidden="true">
 			<span class="swirl mist"></span>
 			<span class="swirl rays"></span>
 		</div>
 		{@render children()}
-	</div>
+	</main>
 
 	<div class="transport">
+		<!-- Bez zakładek (start) linia jest pusta, jak w odtwarzaczu, w którym nic nie gra -->
 		<div class="seek" aria-hidden="true" style:--progress="{progress}%">
-			<span class="fill"></span>
-			<span class="thumb"></span>
+			{#if current >= 0}
+				<span class="fill"></span>
+				<span class="thumb"></span>
+			{/if}
 		</div>
 
 		<div class="controls">
@@ -91,7 +129,7 @@
 			     razem z przyciskami, więc np. procent importu widać bez przewijania -->
 			<div class="info">
 				{#if listen}
-					<p class="now"><span class="soft">Najczęściej grane:</span> {listen.label}</p>
+					<p class="now"><span class="soft">{listen.title}:</span> {listen.label}</p>
 				{/if}
 				<p class="display">
 					<span class="status">{status}</span>
@@ -161,8 +199,11 @@
 </div>
 
 <style>
+	/* Okno wypełnia wysokość strony, więc przy krótkiej treści pasek z przyciskami i tak
+	   stoi na dole, jak w prawdziwym odtwarzaczu */
 	.window {
 		display: flex;
+		flex: 1;
 		flex-direction: column;
 		padding: 0 3px;
 		border: 1px solid #3c4049;
@@ -185,6 +226,7 @@
 		min-height: 2rem;
 		margin: 0 -3px;
 		padding: 0 var(--space-2) 0 var(--space-3);
+		border-bottom: 1px solid #000000;
 		background: linear-gradient(#2a2d34, #15171b);
 		color: var(--glass-text);
 		font-family: var(--font-display);
@@ -336,7 +378,7 @@
 		color: #ffffff;
 	}
 
-	.tabs a[aria-current='page'] {
+	.tabs a[aria-current] {
 		background: var(--primary);
 		box-shadow:
 			inset 0 0 0 1px var(--primary-edge),
@@ -356,11 +398,10 @@
 		border-top: none;
 		background: var(--bg);
 		container: screen / inline-size;
-	}
-
-	/* Napisy u góry ekranu leżą na wizualizacji: ciemna otoczka wokół liter trzyma kontrast
-	   (według WCAG szeroka otoczka liczy się jako tło tekstu); na czerni jej nie widać */
-	.screen :global(:is(h1, .lead, .eyebrow, [role='status'])) {
+		/* Napisy u góry ekranu leżą na wizualizacji: ciemna otoczka wokół liter trzyma kontrast
+		   (według WCAG szeroka otoczka liczy się jako tło tekstu). Dziedziczą ją wszystkie
+		   napisy na ekranie, bo każda strona ma u góry co innego; na czerni otoczki nie widać,
+		   a przyciski i chipy ustawiają własny cień */
 		text-shadow:
 			0 0 1px #000000,
 			0 0 3px #000000,

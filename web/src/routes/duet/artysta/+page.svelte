@@ -12,6 +12,7 @@
 	import ArtistMirror from '#lib/ArtistMirror.svelte';
 	import { formatDate, formatNumber, formatPlays } from '#lib/format.ts';
 	import { canRetry, errorMessage } from '#lib/messages.ts';
+	import { setPlayer, type PlayerState } from '#lib/player.svelte.ts';
 	import { isValidUsername } from '#lib/username.ts';
 
 	// /duet/artysta?u=nick1,nick2&id=123: para jak na stronie duetu i id artysty
@@ -79,6 +80,28 @@
 		return () => {
 			cancelled = true;
 		};
+	});
+
+	// Pasek okna: ▶ szuka tego artysty, a licznik to odsłuchy obu osób razem
+	function playerState(view: View): Omit<PlayerState, 'route'> {
+		switch (view.kind) {
+			case 'loading':
+				return { status: 'Ładowanie…', counter: '', listen: null };
+			case 'error':
+				return { status: 'Błąd', counter: '', listen: null };
+			case 'ready': {
+				const [first, second] = view.people;
+				return {
+					status: 'Gotowe',
+					counter: formatPlays(first.total_plays + second.total_plays),
+					listen: { title: 'Artysta', label: first.name, query: first.name }
+				};
+			}
+		}
+	}
+
+	$effect(() => {
+		setPlayer(page.route.id, playerState(view));
 	});
 </script>
 

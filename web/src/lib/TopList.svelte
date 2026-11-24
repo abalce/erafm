@@ -109,7 +109,7 @@
 	}
 
 	a.name:hover {
-		color: var(--accent-strong);
+		color: var(--link-hover);
 	}
 
 	.detail {

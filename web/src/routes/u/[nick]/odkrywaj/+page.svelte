@@ -11,8 +11,9 @@
 		type SeedSource
 	} from '#lib/api.ts';
 	import ForgottenList from '#lib/ForgottenList.svelte';
-	import { formatList, formatListeners } from '#lib/format.ts';
+	import { formatCount, formatList, formatListeners } from '#lib/format.ts';
 	import { canRetry, errorMessage } from '#lib/messages.ts';
+	import { setPlayer, youtubeSearch, type PlayerState } from '#lib/player.svelte.ts';
 
 	// Co ile pytamy ponownie, gdy worker jeszcze pobiera podobnych artystów
 	const POLL_MS = 3000;
@@ -108,8 +109,29 @@
 		goto(`${resolve('/u/[nick]/odkrywaj', { nick })}${suffix}`, { reset: false });
 	}
 
-	const youtube = (name: string) =>
-		`https://www.youtube.com/results?search_query=${encodeURIComponent(name)}`;
+	// Pasek okna: ▶ gra pierwszą propozycję. Zapomnianych obsługuje ich własny komponent
+	function playerState(view: View): Omit<PlayerState, 'route'> {
+		if (view.kind === 'loading') return { status: 'Ładowanie…', counter: '', listen: null };
+		if (view.kind === 'error') return { status: 'Błąd', counter: '', listen: null };
+		const { items, pending } = view.data;
+		const first = items[0];
+		return {
+			status: view.refreshing
+				? 'Ładowanie…'
+				: pending > 0
+					? 'Szukamy podobnych artystów…'
+					: 'Gotowe',
+			counter:
+				items.length > 0
+					? formatCount(items.length, ['propozycja', 'propozycje', 'propozycji'])
+					: '',
+			listen: first ? { title: 'Polecane', label: first.name, query: first.name } : null
+		};
+	}
+
+	$effect(() => {
+		if (mode === 'new') setPlayer(page.route.id, playerState(view));
+	});
 </script>
 
 <svelte:head>
@@ -125,7 +147,7 @@
 				? 'Nowi artyści podobni do dawnych, zapomnianych ulubieńców tej osoby.'
 				: 'Nowi artyści podobni do tego, czego ta osoba słucha ostatnio.'}
 	</p>
-	<div class="modes" role="group" aria-label="Co odkrywać">
+	<div class="modes segmented" role="group" aria-label="Co odkrywać">
 		<button type="button" aria-pressed={mode === 'new'} onclick={() => showMode('new')}>Nowi</button
 		>
 		<button type="button" aria-pressed={mode === 'forgotten'} onclick={() => showMode('forgotten')}
@@ -159,17 +181,19 @@
 			<span class="muted">Podobni do:</span>
 			<button
 				type="button"
+				class="chip"
 				aria-pressed={source === 'recent'}
 				onclick={() => choose(position.slug, null, 'recent')}>ostatnich 90 dni</button
 			>
 			<button
 				type="button"
+				class="chip"
 				aria-pressed={source === 'forgotten'}
 				onclick={() => choose(position.slug, null, 'forgotten')}>zapomnianych ulubieńców</button
 			>
 		</div>
 
-		<div class="positions" role="group" aria-label="Popularność artystów">
+		<div class="positions segmented" role="group" aria-label="Popularność artystów">
 			{#each POSITIONS as option (option.slug)}
 				<button
 					type="button"
@@ -184,12 +208,14 @@
 			<div class="tags" role="group" aria-label="Gatunek">
 				<button
 					type="button"
+					class="chip"
 					aria-pressed={tag === null}
 					onclick={() => choose(position.slug, null)}>Wszystkie gatunki</button
 				>
 				{#each tag && !data.tags.includes(tag) ? [tag, ...data.tags] : data.tags as name (name)}
 					<button
 						type="button"
+						class="chip"
 						aria-pressed={name === tag}
 						onclick={() => choose(position.slug, name === tag ? null : name)}>{name}</button
 					>
@@ -224,7 +250,7 @@
 						</div>
 						<a
 							class="listen"
-							href={youtube(item.name)}
+							href={youtubeSearch(item.name)}
 							target="_blank"
 							rel="external noopener noreferrer">Posłuchaj</a
 						>
@@ -266,29 +292,9 @@
 		max-width: 36rem;
 	}
 
+	/* Wygląd przełączników i chipów jest wspólny, w app.css */
 	.modes {
-		display: inline-flex;
 		margin-top: var(--space-4);
-		border: 1px solid var(--border);
-		border-radius: var(--radius-small);
-		overflow: hidden;
-	}
-
-	.modes button {
-		padding: var(--space-2) var(--space-5);
-		border: none;
-		background: var(--surface);
-		cursor: pointer;
-	}
-
-	.modes button + button {
-		border-left: 1px solid var(--border);
-	}
-
-	.modes button[aria-pressed='true'] {
-		background: var(--accent);
-		color: var(--on-accent);
-		font-weight: 600;
 	}
 
 	.actions {
@@ -303,52 +309,17 @@
 		margin-bottom: var(--space-4);
 	}
 
-	.sources button {
-		padding: var(--space-1) var(--space-3);
-		border: 1px solid var(--border);
-		border-radius: 999px;
-		background: var(--surface);
-		cursor: pointer;
-	}
-
-	.sources button:hover {
-		border-color: var(--accent);
-	}
-
-	.sources button[aria-pressed='true'] {
-		border-color: var(--accent);
-		color: var(--accent-strong);
-		font-weight: 600;
-	}
-
 	/* cztery równe pola w jednym rzędzie, także na telefonie */
 	.positions {
 		display: grid;
 		grid-template-columns: repeat(4, 1fr);
 		max-width: 32rem;
-		border: 1px solid var(--border);
-		border-radius: var(--radius-small);
-		overflow: hidden;
 	}
 
 	.positions button {
-		padding: var(--space-2) var(--space-1);
-		border: none;
-		border-right: 1px solid var(--border);
-		background: var(--surface);
+		padding-inline: var(--space-1);
 		font-size: 0.9375rem;
 		white-space: nowrap;
-		cursor: pointer;
-	}
-
-	.positions button:last-child {
-		border-right: none;
-	}
-
-	.positions button[aria-pressed='true'] {
-		background: var(--accent);
-		color: var(--on-accent);
-		font-weight: 600;
 	}
 
 	.hint {
@@ -361,25 +332,6 @@
 		flex-wrap: wrap;
 		gap: var(--space-2);
 		margin-top: var(--space-4);
-	}
-
-	.tags button {
-		padding: var(--space-1) var(--space-3);
-		border: 1px solid var(--border);
-		border-radius: 999px;
-		background: var(--surface);
-		cursor: pointer;
-	}
-
-	.tags button:hover,
-	.positions button:hover {
-		border-color: var(--accent);
-	}
-
-	.tags button[aria-pressed='true'] {
-		border-color: var(--accent);
-		color: var(--accent-strong);
-		font-weight: 600;
 	}
 
 	.refreshing {

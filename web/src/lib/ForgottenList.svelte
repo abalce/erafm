@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { ApiError, getForgotten, setHidden, type Forgotten } from '#lib/api.ts';
 	import {
@@ -11,6 +12,7 @@
 		formatPlays
 	} from '#lib/format.ts';
 	import { canRetry, errorMessage } from '#lib/messages.ts';
+	import { setPlayer, youtubeSearch, type PlayerState } from '#lib/player.svelte.ts';
 	import Sparkline from '#lib/Sparkline.svelte';
 
 	interface Props {
@@ -90,8 +92,34 @@
 	const needsProfile = (code: string) => code === 'not_imported' || code === 'import_in_progress';
 
 	// Wyszukiwanie artysty z jego najczęściej granym utworem: prosto do piosenki z tamtych czasów
-	const youtube = (name: string, track: string | undefined) =>
-		`https://www.youtube.com/results?search_query=${encodeURIComponent(track ? `${name} ${track}` : name)}`;
+	const listenQuery = (name: string, track: string | undefined) =>
+		track ? `${name} ${track}` : name;
+
+	// Pasek okna (w widoku „Zapomniani” ustawia go ta lista): ▶ gra pierwszego
+	// zapomnianego, którego nie ukryto w tej wizycie
+	function playerState(): Omit<PlayerState, 'route'> {
+		if (view.kind === 'loading') return { status: 'Ładowanie…', counter: '', listen: null };
+		if (view.kind === 'error') return { status: 'Błąd', counter: '', listen: null };
+		const first = view.data.items.find((item) => !hiddenNow.has(item.artist_id));
+		const track = first?.top_tracks[0]?.name;
+		return {
+			status: 'Gotowe',
+			counter: first
+				? formatCount(view.data.candidates - hiddenNow.size, ['artysta', 'artystów', 'artystów'])
+				: '',
+			listen: first
+				? {
+						title: 'Zapomniany ulubieniec',
+						label: track ? `${first.name} – ${track}` : first.name,
+						query: listenQuery(first.name, track)
+					}
+				: null
+		};
+	}
+
+	$effect(() => {
+		setPlayer(page.route.id, playerState());
+	});
 
 	const year = (month: string) => month.slice(0, 4);
 </script>
@@ -181,7 +209,7 @@
 
 						<div class="buttons">
 							<a
-								href={youtube(item.name, item.top_tracks[0]?.name)}
+								href={youtubeSearch(listenQuery(item.name, item.top_tracks[0]?.name))}
 								target="_blank"
 								rel="external noopener noreferrer">Posłuchaj</a
 							>
@@ -325,10 +353,14 @@
 		padding: 0;
 		border: none;
 		background: none;
-		color: var(--accent-strong);
+		color: var(--link);
 		font: inherit;
 		text-decoration: underline;
 		cursor: pointer;
+	}
+
+	.link:hover {
+		color: var(--link-hover);
 	}
 
 	.link.quiet {

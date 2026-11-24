@@ -12,11 +12,13 @@
 	--border-strong: #4a64a8;
 	--text: #f2f5fb;
 	--text-muted: #a9b4cc;
-	/* Zielony jak tekst statusu w starych odtwarzaczach: aktywne stany i podświetlenia */
+	/* Zielony jak tekst statusu w starych odtwarzaczach: dane (wykresy, paski, liczby) i status */
 	--accent: #3ce83c;
 	--accent-strong: #8dff8d;
-	--on-accent: #002200;
 	--danger: #ff7a8c;
+	/* Linki jasnoniebieskie: niebieski znaczy „da się kliknąć”, a zielony to dane */
+	--link: #7cc4ff;
+	--link-hover: #b8e0ff;
 	/* Główny przycisk i aktywna zakładka: niebieskie szkło z ostrym odbiciem w połowie
 	   wysokości. Nawet jasna góra jest na tyle ciemna, że biały tekst ma kontrast 4,5:1 */
 	--primary: linear-gradient(#3580d6, #1858b8 50%, #0a3a8c 51%, #134fa8);
@@ -52,7 +54,6 @@
 	   systemach zastąpi je zwykła systemowa */
 	--font-body: Tahoma, Verdana, 'Segoe UI', system-ui, sans-serif;
 	--font-display: 'Trebuchet MS', Tahoma, 'Segoe UI', system-ui, sans-serif;
-	--font-mono: 'Lucida Console', Consolas, 'Courier New', monospace;
 
 	--space-1: 0.25rem;
 	--space-2: 0.5rem;
@@ -64,7 +65,6 @@
 
 	--radius: 0.375rem;
 	--radius-small: 0.25rem;
-	--page-width: 60rem;
 }
 
 *,
@@ -77,16 +77,12 @@ html {
 	background: var(--bg);
 }
 
-/* Strony w oknie odtwarzacza leżą na ciemnym „pulpicie” (klasa ustawiana w +layout) */
-body.desktop {
-	background: var(--desktop) fixed;
-}
-
 body {
 	margin: 0;
 	overflow-x: clip;
 	min-height: 100vh;
-	background: var(--bg);
+	/* Okno odtwarzacza leży na ciemnym „pulpicie” */
+	background: var(--desktop) fixed;
 	color: var(--text);
 	font-family: var(--font-body);
 	font-size: 1rem;
@@ -109,16 +105,16 @@ p {
 }
 
 a {
-	color: var(--accent);
+	color: var(--link);
 	text-underline-offset: 0.2em;
 }
 
 a:hover {
-	color: var(--accent-strong);
+	color: var(--link-hover);
 }
 
 :focus-visible {
-	outline: 2px solid var(--accent);
+	outline: 2px solid var(--link);
 	outline-offset: 2px;
 }
 
@@ -150,6 +146,117 @@ input {
 		inset 0 1px 0 rgb(255 255 255 / 0.45),
 		0 0 10px var(--glow);
 	color: var(--on-primary);
+}
+
+/* Grupa przełączników jak rząd zakładek okna: czarna kapsuła, a wybrany świeci jak niebieska
+   pigułka (Artyści/Gatunki, Nowi/Zapomniani, popularność) */
+.segmented {
+	display: inline-flex;
+	flex-wrap: wrap;
+	gap: 2px;
+	padding: 3px;
+	border: 1px solid #3c414a;
+	border-radius: 999px;
+	background: linear-gradient(#25282e, #0c0d10);
+	box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08);
+}
+
+.segmented button {
+	padding: 5px var(--space-4);
+	border: none;
+	border-radius: 999px;
+	background: none;
+	color: var(--glass-text);
+	font-weight: 700;
+	text-shadow: 0 1px 1px #000000;
+	cursor: pointer;
+}
+
+.segmented button:hover {
+	background: rgb(255 255 255 / 0.08);
+	box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.25);
+	color: #ffffff;
+}
+
+/* Pojedynczy przycisk-pigułka z czarnego szkła: tagi, źródła, znajomi, „Cała historia” */
+.chip {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-2);
+	padding: var(--space-1) var(--space-3);
+	border: 1px solid var(--glass-edge);
+	border-radius: 999px;
+	background: linear-gradient(#2c2f36, #111215);
+	box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1);
+	color: var(--glass-text);
+	text-shadow: 0 1px 1px #000000;
+	cursor: pointer;
+}
+
+.chip:hover {
+	border-color: var(--glow-line);
+	box-shadow:
+		inset 0 1px 0 rgb(255 255 255 / 0.1),
+		0 0 8px var(--glow);
+	color: #ffffff;
+}
+
+/* Wybrany przełącznik albo chip: to samo niebieskie szkło co aktywna zakładka okna
+   (reguły stoją po :hover, więc wybrany zostaje niebieski także pod kursorem) */
+.segmented button[aria-pressed='true'],
+.chip[aria-pressed='true'] {
+	background: var(--primary);
+	color: var(--on-primary);
+	text-shadow: 0 1px 2px rgb(0 0 0 / 0.7);
+}
+
+.segmented button[aria-pressed='true'] {
+	box-shadow:
+		inset 0 0 0 1px var(--primary-edge),
+		inset 0 2px 0 -1px rgb(255 255 255 / 0.45),
+		0 0 10px var(--glow);
+}
+
+.chip[aria-pressed='true'] {
+	border-color: var(--primary-edge);
+	box-shadow:
+		inset 0 1px 0 rgb(255 255 255 / 0.45),
+		0 0 10px var(--glow);
+}
+
+.segmented button[aria-pressed='true']:hover,
+.chip[aria-pressed='true']:hover {
+	background: var(--primary-hover);
+}
+
+/* Pole tekstowe jak ciemne, wklęsłe pole wyszukiwania; przy fokusie świeci na niebiesko */
+input[type='text'] {
+	padding: var(--space-2) var(--space-3);
+	border: 1px solid var(--glass-edge);
+	border-radius: 4px;
+	background: linear-gradient(#050607, #16181c);
+	box-shadow:
+		inset 0 1px 3px rgb(0 0 0 / 0.9),
+		0 1px 0 rgb(255 255 255 / 0.06);
+	color: var(--glass-text);
+}
+
+input[type='text']::placeholder {
+	color: #8a93a3;
+}
+
+/* Przezroczysty obrys zostaje dla trybu wysokiego kontrastu, gdzie cienie znikają */
+input[type='text']:focus-visible {
+	outline-color: transparent;
+	border-color: var(--glow-line);
+	box-shadow:
+		inset 0 1px 3px rgb(0 0 0 / 0.9),
+		0 0 0 1px var(--glow-line),
+		0 0 10px var(--glow);
+}
+
+input[aria-invalid='true'] {
+	border-color: var(--danger);
 }
 
 /* Mała etykieta nad wartością albo polem: „ODSŁUCHY”, „NICK LAST.FM” */
