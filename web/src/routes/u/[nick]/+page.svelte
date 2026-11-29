@@ -103,7 +103,7 @@
 </svelte:head>
 
 {#if view.kind === 'loading'}
-	<p class="muted" role="status">Ładowanie…</p>
+	<p class="muted loading" role="status">Ładowanie…</p>
 {:else if view.kind === 'importing'}
 	<section class="importing">
 		<h1>{nick}</h1>
@@ -310,6 +310,13 @@
 
 	progress::-moz-progress-bar {
 		background: repeating-linear-gradient(90deg, var(--accent) 0 8px, transparent 8px 10px);
+	}
+
+	/* Przy „ogranicz ruch” pasek przeskakuje do nowego procentu zamiast płynąć */
+	@media (prefers-reduced-motion: reduce) {
+		progress::-webkit-progress-value {
+			transition: none;
+		}
 	}
 
 	.percent {

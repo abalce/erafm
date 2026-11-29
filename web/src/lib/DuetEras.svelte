@@ -94,12 +94,14 @@
 	};
 
 	function showAll() {
+		// Przy „ogranicz ruch” widok wraca od razu, bez animacji
+		const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 400;
 		if (svg && behavior)
-			select(svg).transition().duration(400).call(behavior.transform, zoomIdentity);
+			select(svg).transition().duration(duration).call(behavior.transform, zoomIdentity);
 	}
 </script>
 
-<div class="timeline" bind:clientWidth={width}>
+<div class="timeline draw" bind:clientWidth={width}>
 	{#if width > 0}
 		<svg bind:this={svg} {width} height={HEIGHT} role="img" aria-label={summary} {@attach zoomable}>
 			<defs>

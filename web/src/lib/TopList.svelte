@@ -41,7 +41,7 @@
 				{/if}
 			</span>
 			<span class="plays" title={formatPlays(item.plays)}>{formatNumber(item.plays)}</span>
-			<span class="bar" style:width="{(item.plays / max) * 100}%"></span>
+			<span class="bar grow" style:--i={index} style:width="{(item.plays / max) * 100}%"></span>
 		</li>
 	{/each}
 </ol>

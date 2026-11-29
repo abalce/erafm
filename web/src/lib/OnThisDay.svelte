@@ -22,7 +22,7 @@
 </script>
 
 {#if data && (data.years.length > 0 || data.anniversaries.length > 0)}
-	<section class="today" aria-labelledby="today-title">
+	<section class="today appear" aria-labelledby="today-title">
 		<h2 id="today-title">Tego dnia · {formatDayMonth(data.date)}</h2>
 
 		{#if data.years.length > 0}

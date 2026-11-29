@@ -105,7 +105,7 @@
 	{/each}
 </ul>
 <div
-	class="chart"
+	class="chart draw"
 	role="img"
 	aria-label={summary}
 	bind:clientWidth={width}

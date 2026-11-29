@@ -254,6 +254,7 @@
 		font-family: var(--font-body);
 		font-size: 0.8125rem;
 		text-decoration: none;
+		transition: var(--glow-transition);
 	}
 
 	.who:hover {
@@ -370,6 +371,7 @@
 		text-decoration: none;
 		text-shadow: 0 1px 1px #000000;
 		white-space: nowrap;
+		transition: var(--glow-transition);
 	}
 
 	.tabs a:hover {
@@ -386,6 +388,22 @@
 			0 0 10px var(--glow);
 		color: var(--on-primary);
 		text-shadow: 0 1px 2px rgb(0 0 0 / 0.7);
+	}
+
+	/* Przy przejściu między zakładkami (wygląd w app.css) ekran się przenika, paski okna stoją,
+	   a pigułka przejeżdża do nowej zakładki. Przy „ogranicz ruch” całe okno tylko się przenika */
+	@media (prefers-reduced-motion: no-preference) {
+		.tabs {
+			view-transition-name: tabs;
+		}
+
+		.tabs a[aria-current] {
+			view-transition-name: active-tab;
+		}
+
+		.transport {
+			view-transition-name: transport;
+		}
 	}
 
 	.screen {
@@ -408,6 +426,13 @@
 			0 0 6px #000000,
 			0 0 10px #000000,
 			0 0 18px rgb(0 0 0 / 0.7);
+	}
+
+	/* Wszystko, co strona wstawia prosto na ekran (dane po załadowaniu, komunikat, formularz),
+	   pojawia się łagodnie (animacja appear z app.css). :where() zeruje wagę tej reguły, więc
+	   klasa ze strony, np. .loading z opóźnieniem, wygrywa */
+	:where(.screen) > :global(*) {
+		animation: appear 0.25s ease-out backwards;
 	}
 
 	/* Wizualizacja: przygaszona, u góry ekranu, zanika w czerń, zanim zaczną się wykresy */
@@ -518,6 +543,15 @@
 		transition: left 0.3s ease;
 	}
 
+	/* Przy „ogranicz ruch” suwak przeskakuje do nowej zakładki zamiast jechać (reguła stoi po
+	   .fill i .thumb, bo przy tej samej wadze wygrywa późniejsza) */
+	@media (prefers-reduced-motion: reduce) {
+		.fill,
+		.thumb {
+			transition: none;
+		}
+	}
+
 	.controls {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
@@ -585,6 +619,10 @@
 			0 1px 2px rgb(0 0 0 / 0.6);
 		color: var(--glass-text);
 		cursor: pointer;
+		/* filter: ▶ pod kursorem jaśnieje */
+		transition:
+			var(--glow-transition),
+			filter 0.15s ease;
 	}
 
 	.round svg {

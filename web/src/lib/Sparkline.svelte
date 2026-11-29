@@ -26,7 +26,7 @@
 	const area = $derived(`${line}L${x(values.length - 1)},${height}L0,${height}Z`);
 </script>
 
-<div class="sparkline" bind:clientWidth={width}>
+<div class="sparkline draw" bind:clientWidth={width}>
 	{#if width > 0 && values.length > 1}
 		<svg {width} {height} role="img" aria-label={label}>
 			{#if last >= 0 && last < values.length - 1}

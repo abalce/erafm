@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import favicon from '#lib/assets/favicon.svg';
 	import PlayerWindow from '#lib/PlayerWindow.svelte';
@@ -16,6 +17,26 @@
 		if (!page.route.id?.startsWith('/duet')) return null;
 		const first = page.url.searchParams.get('u')?.split(',')[0].trim().toLowerCase() ?? '';
 		return isValidUsername(first) ? first : null;
+	});
+
+	// Zmiana zakładki przenika stary ekran w nowy (View Transitions, wygląd przejścia w app.css).
+	// Przeglądarka bez tej funkcji przełącza od razu. Zmiana samego filtra w adresie (?tag=…,
+	// ?widok=…, inna para w Duecie) nie przenika całego okna: pojawia się tylko nowa treść
+	onNavigate((navigation) => {
+		if (!document.startViewTransition) return;
+		if (navigation.from?.url.pathname === navigation.to?.url.pathname) return;
+		// Gest „wstecz” (np. w Safari) ma własną animację przeglądarki, więc nie dokładamy drugiej
+		if (navigation.type === 'popstate' && navigation.event.hasUAVisualTransition) return;
+
+		// Przeglądarka robi zrzut starego ekranu i dopiero wtedy wpuszczamy nawigację; przejście
+		// rusza, gdy nowa strona jest już w DOM
+		return new Promise((resolve) => {
+			document.startViewTransition(async () => {
+				resolve();
+				// Przerwana nawigacja (np. szybkie drugie kliknięcie) tylko kończy przejście
+				await navigation.complete.catch(() => {});
+			});
+		});
 	});
 </script>
 

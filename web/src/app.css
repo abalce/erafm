@@ -28,6 +28,10 @@
 	/* Niebieska poświata: przyciski po najechaniu, aktywna zakładka, suwak */
 	--glow: rgb(74 168 255 / 0.6);
 	--glow-line: #4aa8ff;
+	/* Poświata zapala się i gaśnie płynnie. Gradientu CSS nie umie płynnie zmienić, więc samo
+	   szkło przełącza się od razu, a światło, obwódka i kolor dochodzą w 0,15 s */
+	--glow-transition:
+		background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease;
 
 	/* Okno. Pulpit: prawie czarny z nutą granatu */
 	--desktop: radial-gradient(120% 70% at 50% 0%, #10182c, #070a13 55%, #040509);
@@ -138,6 +142,7 @@ input {
 	text-decoration: none;
 	text-shadow: 0 1px 1px rgb(0 0 0 / 0.5);
 	cursor: pointer;
+	transition: var(--glow-transition);
 }
 
 .button:hover {
@@ -170,6 +175,7 @@ input {
 	font-weight: 700;
 	text-shadow: 0 1px 1px #000000;
 	cursor: pointer;
+	transition: var(--glow-transition);
 }
 
 .segmented button:hover {
@@ -191,6 +197,7 @@ input {
 	color: var(--glass-text);
 	text-shadow: 0 1px 1px #000000;
 	cursor: pointer;
+	transition: var(--glow-transition);
 }
 
 .chip:hover {
@@ -239,6 +246,7 @@ input[type='text'] {
 		inset 0 1px 3px rgb(0 0 0 / 0.9),
 		0 1px 0 rgb(255 255 255 / 0.06);
 	color: var(--glass-text);
+	transition: var(--glow-transition);
 }
 
 input[type='text']::placeholder {
@@ -268,4 +276,93 @@ input[aria-invalid='true'] {
 
 .muted {
 	color: var(--text-muted);
+}
+
+/* Ruch. Przy „ogranicz ruch” (prefers-reduced-motion) stoi wszystko, co się przesuwa albo
+   rysuje; zostają przenikanie i łagodne pojawianie się, bo niczego nie przesuwają */
+
+/* Przejście między zakładkami (View Transitions, uruchamia je +layout.svelte): stary ekran
+   przenika się w nowy */
+::view-transition-group(*) {
+	animation-duration: 0.25s;
+}
+
+/* Pigułka aktywnej zakładki przejeżdża do nowej (nazwy nadaje PlayerWindow). Oba zrzuty
+   wypełniają całą wysokość pigułki, żeby przy innej szerokości zakładki nie puchła w pionie */
+::view-transition-old(active-tab),
+::view-transition-new(active-tab) {
+	height: 100%;
+}
+
+/* Paski okna nie przenikają się same ze sobą: od razu widać ich nowy stan (suwak jedzie
+   zwykłym przejściem CSS), a przesuwają się tylko wtedy, gdy strona była przewinięta */
+::view-transition-old(tabs),
+::view-transition-old(transport) {
+	display: none;
+}
+
+::view-transition-new(tabs),
+::view-transition-new(transport) {
+	animation: none;
+}
+
+/* Pasek zakładek, którego na jednym z ekranów nie ma (start), pojawia się albo znika razem
+   z resztą okna (:only-child: jest tylko nowy albo tylko stary zrzut) */
+::view-transition-new(tabs):only-child {
+	animation: appear 0.25s ease-out backwards;
+}
+
+::view-transition-old(tabs):only-child {
+	display: block;
+	animation: appear 0.25s ease-in reverse forwards;
+}
+
+/* Nowa treść pojawia się łagodnie. Wszystko, co trafia prosto na ekran, oznacza już
+   PlayerWindow; ta klasa jest dla treści zagnieżdżonej, która zmienia się bez przeładowania
+   ekranu (np. nowe pozycje po zmianie filtra) */
+.appear {
+	animation: appear 0.25s ease-out backwards;
+}
+
+/* „Ładowanie…” czeka 0,4 s: gdy dane przyjdą szybciej, napisu w ogóle nie widać */
+.loading {
+	animation: appear 0.25s ease-out 0.4s backwards;
+}
+
+@keyframes appear {
+	from {
+		opacity: 0;
+	}
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	/* Wykres rysuje się od lewej do prawej, jak odtwarzana historia (na każdym oś X to czas).
+	   Przycięcie wystaje o 1rem poza wykres, żeby nie ucinać wystających podpisów */
+	.draw {
+		animation: draw 0.8s ease-out backwards;
+	}
+
+	/* Pasek rośnie od lewej. --i to numer pozycji, więc paski w liście rosną po kolei
+	   (najwyżej 10 kroków, żeby w długiej liście ostatnie nie czekały w nieskończoność) */
+	.grow {
+		transform-origin: left;
+		animation: grow 0.5s ease-out backwards;
+		animation-delay: calc(min(var(--i, 0), 10) * 40ms);
+	}
+}
+
+@keyframes draw {
+	from {
+		clip-path: inset(-1rem 100% -1rem -1rem);
+	}
+
+	to {
+		clip-path: inset(-1rem);
+	}
+}
+
+@keyframes grow {
+	from {
+		scale: 0 1;
+	}
 }

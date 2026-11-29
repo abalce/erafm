@@ -316,7 +316,7 @@
 				</label>
 			</div>
 			{#if friends && friends.list.length > 0}
-				<div class="friends">
+				<div class="friends appear">
 					<p class="muted">Znajomi {friends.of} na Last.fm:</p>
 					<ul>
 						{#each friends.list as friend (friend.username)}
@@ -432,11 +432,15 @@
 				waży mniej znanych artystów mocniej niż tych z radia.
 			</p>
 			<div class="balance" aria-label="Bilans zarażeń">
-				{#each [ab, ba] as side (side.source)}
+				{#each [ab, ba] as side, i (side.source)}
 					<div class="balance-row">
 						<span class="who">{side.source}</span>
 						<span class="bar-track">
-							<span class="bar" style:width="{(side.balance / maxBalance) * 100}%"></span>
+							<span
+								class="bar grow"
+								style:--i={i}
+								style:width="{(side.balance / maxBalance) * 100}%"
+							></span>
 						</span>
 						<span class="value">{side.balance.toFixed(2).replace('.', ',')}</span>
 					</div>

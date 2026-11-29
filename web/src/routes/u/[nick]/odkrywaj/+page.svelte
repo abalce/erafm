@@ -159,7 +159,7 @@
 {#if mode === 'forgotten'}
 	<ForgottenList {nick} />
 {:else if view.kind === 'loading'}
-	<p class="muted" role="status">Ładowanie…</p>
+	<p class="muted loading" role="status">Ładowanie…</p>
 {:else if view.kind === 'error'}
 	<section class="problem">
 		<p class="lead" role="alert">{errorMessage(view.code)}</p>
@@ -236,7 +236,7 @@
 		{#if data.items.length > 0}
 			<ol class="items">
 				{#each data.items as item, i (item.artist_id)}
-					<li>
+					<li class="appear">
 						<span class="rank">{i + 1}</span>
 						<div class="text">
 							<p class="name">{item.name}</p>

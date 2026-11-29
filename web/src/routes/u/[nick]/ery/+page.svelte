@@ -251,7 +251,7 @@
 </section>
 
 {#if view.kind === 'loading'}
-	<p class="muted" role="status">Ładowanie…</p>
+	<p class="muted loading" role="status">Ładowanie…</p>
 {:else if view.kind === 'error'}
 	<section class="problem">
 		<p class="lead" role="alert">{errorMessage(view.code)}</p>
