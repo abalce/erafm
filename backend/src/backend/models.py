@@ -119,7 +119,10 @@ class Scrobble(Base):
     """Jeden odsłuch. W bazie to hypertable TimescaleDB podzielona po played_at."""
 
     __tablename__ = "scrobble"
-    __table_args__ = (Index("ix_scrobble_user_artist_played", "user_id", "artist_id", "played_at"),)
+    __table_args__ = (
+        Index("ix_scrobble_user_artist_played", "user_id", "artist_id", "played_at"),
+        CheckConstraint("source IN ('lastfm', 'spotify')", name="source"),
+    )
 
     # Kolejność w kluczu (użytkownik, czas) obsługuje też zapytania „historia osoby w czasie”
     user_id: Mapped[int] = mapped_column(ForeignKey("lfm_user.id"), primary_key=True)
@@ -127,6 +130,9 @@ class Scrobble(Base):
     track_id: Mapped[int] = mapped_column(ForeignKey("track.id"), primary_key=True)
     # Kopia artysty z utworu: agregaty po artyście bez łączenia z tabelą track
     artist_id: Mapped[int] = mapped_column(ForeignKey("artist.id"))
+    # Skąd odsłuch: z Last.fm albo z eksportu Spotify sprzed konta Last.fm (backend/spotify.py).
+    # Dzięki temu import ze Spotify da się w całości usunąć jednym zapytaniem
+    source: Mapped[str] = mapped_column(String(16), server_default="lastfm")
 
 
 class WeeklyArtistStats(Base):

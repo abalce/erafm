@@ -363,33 +363,43 @@ def _store_page(db: Engine, job_id: int, scrobbles: list[LastfmScrobble]) -> Non
     """Zapisuje stronę odsłuchów i odnotowuje postęp w jednej transakcji."""
     with Session(db) as session:
         job = session.get_one(SyncJob, job_id)
-        skipped = 0
-        if scrobbles:
-            # Last.fm podaje od najnowszych; my chcemy od najstarszych, żeby „pierwszy
-            # odsłuch” (pisownia nazwy, album utworu) był naprawdę pierwszy
-            ordered = sorted(scrobbles, key=lambda s: s.played_at)
-            artist_ids = _upsert_artists(session, ordered)
-            track_ids = _upsert_tracks(session, ordered, artist_ids)
-            artist_of_track = {track_id: key[0] for key, track_id in track_ids.items()}
-            plays = [(s.played_at, track_ids[_track_key(s, artist_ids)]) for s in ordered]
-            kept, skipped = _without_duplicates(session, job.user_id, plays)
-            if kept:
-                # Klucz główny odrzuca scrobble, które już są w bazie (ponowny import)
-                session.execute(
-                    insert(Scrobble).on_conflict_do_nothing(),
-                    [
-                        {
-                            "user_id": job.user_id,
-                            "played_at": played_at,
-                            "track_id": track_id,
-                            "artist_id": artist_of_track[track_id],
-                        }
-                        for played_at, track_id in kept
-                    ],
-                )
+        skipped = store_scrobbles(session, job.user_id, scrobbles)
         job.pages_done += 1
         job.duplicates_skipped += skipped
         session.commit()
+
+
+def store_scrobbles(
+    session: Session, user_id: int, scrobbles: list[LastfmScrobble], source: str = "lastfm"
+) -> int:
+    """Zapisuje odsłuchy osoby razem z brakującymi artystami i utworami; zwraca liczbę
+    pominiętych powtórek. Nie zatwierdza transakcji: robi to wywołujący."""
+    if not scrobbles:
+        return 0
+    # Last.fm podaje od najnowszych; my chcemy od najstarszych, żeby „pierwszy
+    # odsłuch” (pisownia nazwy, album utworu) był naprawdę pierwszy
+    ordered = sorted(scrobbles, key=lambda s: s.played_at)
+    artist_ids = _upsert_artists(session, ordered)
+    track_ids = _upsert_tracks(session, ordered, artist_ids)
+    artist_of_track = {track_id: key[0] for key, track_id in track_ids.items()}
+    plays = [(s.played_at, track_ids[_track_key(s, artist_ids)]) for s in ordered]
+    kept, skipped = _without_duplicates(session, user_id, plays)
+    if kept:
+        # Klucz główny odrzuca scrobble, które już są w bazie (ponowny import)
+        session.execute(
+            insert(Scrobble).on_conflict_do_nothing(),
+            [
+                {
+                    "user_id": user_id,
+                    "played_at": played_at,
+                    "track_id": track_id,
+                    "artist_id": artist_of_track[track_id],
+                    "source": source,
+                }
+                for played_at, track_id in kept
+            ],
+        )
+    return skipped
 
 
 def _upsert_artists(session: Session, scrobbles: list[LastfmScrobble]) -> dict[str, int]:
