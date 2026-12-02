@@ -12,6 +12,20 @@
 	// „2024-03-01” to północ UTC; skala też jest w UTC, więc miesiące się nie przesuwają
 	const months = $derived(data.map((d) => ({ month: new Date(d.month), plays: d.plays })));
 
+	// Kreski na 1 stycznia tylko tych lat, które mają miesiąc w danych. Samo `ticks: 'year'`
+	// dostawia kreskę następnego roku, gdy dane kończą się w grudniu: słupek grudnia sięga
+	// do 1 stycznia, więc oś też
+	const yearTicks = $derived.by(() => {
+		if (months.length === 0) return [];
+		const first = months[0].month;
+		const firstYear = first.getUTCFullYear();
+		const lastYear = months[months.length - 1].month.getUTCFullYear();
+		return Array.from(
+			{ length: lastYear - firstYear + 1 },
+			(_, i) => new Date(Date.UTC(firstYear + i, 0, 1))
+		).filter((tick) => tick >= first);
+	});
+
 	const summary = $derived.by(() => {
 		if (months.length === 0) return 'Brak odsłuchów';
 		const peak = months.reduce((best, d) => (d.plays > best.plays ? d : best));
@@ -38,7 +52,7 @@
 			x: {
 				type: 'utc',
 				label: null,
-				ticks: 'year',
+				ticks: yearTicks,
 				tickFormat: (d: Date) => String(d.getUTCFullYear())
 			},
 			y: { label: null, grid: true, tickFormat: formatNumber },
