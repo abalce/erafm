@@ -11,8 +11,14 @@
 		formatNumber,
 		formatPlays
 	} from '#lib/format.ts';
-	import { canRetry, errorMessage } from '#lib/messages.ts';
-	import { setPlayer, youtubeSearch, type PlayerState } from '#lib/player.svelte.ts';
+	import ImportProgress from '#lib/ImportProgress.svelte';
+	import { canRetry, errorMessage, waitsForImport } from '#lib/messages.ts';
+	import {
+		importingPlayer,
+		setPlayer,
+		youtubeSearch,
+		type PlayerState
+	} from '#lib/player.svelte.ts';
 	import Sparkline from '#lib/Sparkline.svelte';
 
 	interface Props {
@@ -22,7 +28,10 @@
 	let { nick }: Props = $props();
 
 	type View =
-		{ kind: 'loading' } | { kind: 'ready'; data: Forgotten } | { kind: 'error'; code: string };
+		| { kind: 'loading' }
+		| { kind: 'importing'; progress: number }
+		| { kind: 'ready'; data: Forgotten }
+		| { kind: 'error'; code: string };
 
 	let view = $state<View>({ kind: 'loading' });
 	let attempt = $state(0);
@@ -44,7 +53,8 @@
 			})
 			.catch((error: unknown) => {
 				if (cancelled) return;
-				view = { kind: 'error', code: error instanceof ApiError ? error.code : 'unknown_error' };
+				const code = error instanceof ApiError ? error.code : 'unknown_error';
+				view = waitsForImport(code) ? { kind: 'importing', progress: 0 } : { kind: 'error', code };
 			});
 		return () => {
 			cancelled = true;
@@ -89,8 +99,6 @@
 		}
 	}
 
-	const needsProfile = (code: string) => code === 'not_imported' || code === 'import_in_progress';
-
 	// Wyszukiwanie artysty z jego najczęściej granym utworem: prosto do piosenki z tamtych czasów
 	const listenQuery = (name: string, track: string | undefined) =>
 		track ? `${name} ${track}` : name;
@@ -99,6 +107,7 @@
 	// zapomnianego, którego nie ukryto w tej wizycie
 	function playerState(): Omit<PlayerState, 'route'> {
 		if (view.kind === 'loading') return { status: 'Ładowanie…', counter: '', listen: null };
+		if (view.kind === 'importing') return importingPlayer(view.progress);
 		if (view.kind === 'error') return { status: 'Błąd', counter: '', listen: null };
 		const first = view.data.items.find((item) => !hiddenNow.has(item.artist_id));
 		const track = first?.top_tracks[0]?.name;
@@ -126,15 +135,18 @@
 
 {#if view.kind === 'loading'}
 	<p class="muted loading" role="status">Ładowanie…</p>
+{:else if view.kind === 'importing'}
+	<ImportProgress
+		{nick}
+		onprogress={(progress) => (view = { kind: 'importing', progress })}
+		onready={() => attempt++}
+		onerror={(code) => (view = { kind: 'error', code })}
+	/>
 {:else if view.kind === 'error'}
 	<section class="problem">
 		<p class="lead" role="alert">{errorMessage(view.code)}</p>
 		<div class="actions">
-			{#if needsProfile(view.code)}
-				<a class="button" href={resolve('/u/[nick]', { nick })}
-					>Otwórz profil, żeby pobrać historię</a
-				>
-			{:else if canRetry(view.code)}
+			{#if canRetry(view.code)}
 				<button class="button" type="button" onclick={() => attempt++}>Spróbuj ponownie</button>
 			{/if}
 		</div>

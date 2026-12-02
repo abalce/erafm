@@ -12,8 +12,14 @@
 	} from '#lib/api.ts';
 	import ForgottenList from '#lib/ForgottenList.svelte';
 	import { formatCount, formatList, formatListeners } from '#lib/format.ts';
-	import { canRetry, errorMessage } from '#lib/messages.ts';
-	import { setPlayer, youtubeSearch, type PlayerState } from '#lib/player.svelte.ts';
+	import ImportProgress from '#lib/ImportProgress.svelte';
+	import { canRetry, errorMessage, waitsForImport } from '#lib/messages.ts';
+	import {
+		importingPlayer,
+		setPlayer,
+		youtubeSearch,
+		type PlayerState
+	} from '#lib/player.svelte.ts';
 
 	// Co ile pytamy ponownie, gdy worker jeszcze pobiera podobnych artystów
 	const POLL_MS = 3000;
@@ -46,6 +52,7 @@
 
 	type View =
 		| { kind: 'loading' }
+		| { kind: 'importing'; progress: number }
 		| { kind: 'ready'; data: Recommendations; refreshing: boolean }
 		| { kind: 'error'; code: string };
 
@@ -77,7 +84,8 @@
 				if (data.pending > 0) timer = setTimeout(load, POLL_MS);
 			} catch (error) {
 				if (cancelled) return;
-				view = { kind: 'error', code: error instanceof ApiError ? error.code : 'unknown_error' };
+				const code = error instanceof ApiError ? error.code : 'unknown_error';
+				view = waitsForImport(code) ? { kind: 'importing', progress: 0 } : { kind: 'error', code };
 			}
 		}
 		void load();
@@ -87,8 +95,6 @@
 			clearTimeout(timer);
 		};
 	});
-
-	const needsProfile = (code: string) => code === 'not_imported' || code === 'import_in_progress';
 
 	function choose(slug: string, nextTag: string | null, nextSource: SeedSource = source) {
 		const parts = [];
@@ -112,6 +118,7 @@
 	// Pasek okna: ▶ gra pierwszą propozycję. Zapomnianych obsługuje ich własny komponent
 	function playerState(view: View): Omit<PlayerState, 'route'> {
 		if (view.kind === 'loading') return { status: 'Ładowanie…', counter: '', listen: null };
+		if (view.kind === 'importing') return importingPlayer(view.progress);
 		if (view.kind === 'error') return { status: 'Błąd', counter: '', listen: null };
 		const { items, pending } = view.data;
 		const first = items[0];
@@ -160,15 +167,18 @@
 	<ForgottenList {nick} />
 {:else if view.kind === 'loading'}
 	<p class="muted loading" role="status">Ładowanie…</p>
+{:else if view.kind === 'importing'}
+	<ImportProgress
+		{nick}
+		onprogress={(progress) => (view = { kind: 'importing', progress })}
+		onready={() => attempt++}
+		onerror={(code) => (view = { kind: 'error', code })}
+	/>
 {:else if view.kind === 'error'}
 	<section class="problem">
 		<p class="lead" role="alert">{errorMessage(view.code)}</p>
 		<div class="actions">
-			{#if needsProfile(view.code)}
-				<a class="button" href={resolve('/u/[nick]', { nick })}
-					>Otwórz profil, żeby pobrać historię</a
-				>
-			{:else if canRetry(view.code)}
+			{#if canRetry(view.code)}
 				<button class="button" type="button" onclick={() => attempt++}>Spróbuj ponownie</button>
 			{/if}
 		</div>

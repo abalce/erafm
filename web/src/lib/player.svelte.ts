@@ -29,5 +29,12 @@ export function setPlayer(route: string | null, next: Omit<PlayerState, 'route'>
 	player.listen = next.listen;
 }
 
+/** Pasek okna w trakcie pierwszego importu: procent w statusie, ▶ wyszarzone */
+export const importingPlayer = (progress: number): Omit<PlayerState, 'route'> => ({
+	status: `Pobieranie historii… ${progress}%`,
+	counter: '',
+	listen: null
+});
+
 export const youtubeSearch = (query: string) =>
 	`https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`;

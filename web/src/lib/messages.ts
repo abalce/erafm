@@ -24,6 +24,14 @@ export function errorMessage(code: string): string {
 	return MESSAGES[code] ?? FALLBACK;
 }
 
+/**
+ * Danych jeszcze nie ma, bo historii brak albo właśnie się pobiera: zamiast błędu ekran
+ * zleca import i pokazuje postęp (ImportProgress).
+ */
+export function waitsForImport(code: string): boolean {
+	return code === 'not_imported' || code === 'import_in_progress';
+}
+
 /** Czy ponowienie tej samej prośby ma sens (przy złym nicku nie ma). */
 export function canRetry(code: string): boolean {
 	return ![

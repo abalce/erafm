@@ -15,12 +15,14 @@
 		formatPercent,
 		formatPlays
 	} from '#lib/format.ts';
-	import { canRetry, errorMessage } from '#lib/messages.ts';
-	import { setPlayer, type PlayerState } from '#lib/player.svelte.ts';
+	import ImportProgress from '#lib/ImportProgress.svelte';
+	import { canRetry, errorMessage, waitsForImport } from '#lib/messages.ts';
+	import { importingPlayer, setPlayer, type PlayerState } from '#lib/player.svelte.ts';
 	import TopList from '#lib/TopList.svelte';
 
 	type View =
 		| { kind: 'loading' }
+		| { kind: 'importing'; progress: number }
 		| { kind: 'ready'; mode: 'artists'; data: UserEras }
 		| { kind: 'ready'; mode: 'genres'; data: UserGenreEras }
 		| { kind: 'error'; code: string };
@@ -50,7 +52,8 @@
 			})
 			.catch((error: unknown) => {
 				if (cancelled) return;
-				view = { kind: 'error', code: error instanceof ApiError ? error.code : 'unknown_error' };
+				const code = error instanceof ApiError ? error.code : 'unknown_error';
+				view = waitsForImport(code) ? { kind: 'importing', progress: 0 } : { kind: 'error', code };
 			});
 
 		return () => {
@@ -87,9 +90,6 @@
 	const eras = $derived(items.filter((item) => item.kind === 'era'));
 	const episodes = $derived(items.filter((item) => item.kind === 'episode'));
 
-	// Brak historii albo trwający import: dane pobiera strona profilu, więc odsyłamy tam
-	const needsProfile = (code: string) => code === 'not_imported' || code === 'import_in_progress';
-
 	function toggle(key: string) {
 		selected = selected === key ? null : key;
 	}
@@ -110,6 +110,7 @@
 	// jej najczęściej grany utwór; era gatunku: jej najczęściej słuchany artysta
 	function playerState(): Omit<PlayerState, 'route'> {
 		if (view.kind === 'loading') return { status: 'Ładowanie…', counter: '', listen: null };
+		if (view.kind === 'importing') return importingPlayer(view.progress);
 		if (view.kind === 'error') return { status: 'Błąd', counter: '', listen: null };
 		const last = eras.at(-1);
 		let listen: PlayerState['listen'] = null;
@@ -252,15 +253,18 @@
 
 {#if view.kind === 'loading'}
 	<p class="muted loading" role="status">Ładowanie…</p>
+{:else if view.kind === 'importing'}
+	<ImportProgress
+		{nick}
+		onprogress={(progress) => (view = { kind: 'importing', progress })}
+		onready={() => attempt++}
+		onerror={(code) => (view = { kind: 'error', code })}
+	/>
 {:else if view.kind === 'error'}
 	<section class="problem">
 		<p class="lead" role="alert">{errorMessage(view.code)}</p>
 		<div class="actions">
-			{#if needsProfile(view.code)}
-				<a class="button" href={resolve('/u/[nick]', { nick })}
-					>Otwórz profil, żeby pobrać historię</a
-				>
-			{:else if canRetry(view.code)}
+			{#if canRetry(view.code)}
 				<button class="button" type="button" onclick={() => attempt++}>Spróbuj ponownie</button>
 			{/if}
 		</div>
