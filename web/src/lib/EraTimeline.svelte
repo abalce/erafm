@@ -81,7 +81,8 @@
 	const ticks = $derived(zx.ticks(Math.max(2, Math.floor(width / 90))));
 
 	// Streamgraph: d3.stack układa udziały warstwami, przesunięcie „silhouette” układa całość symetrycznie
-	// wokół środka, a „inside out” kładzie największe strumienie w środku. Punkty stoją
+	// wokół środka, a „inside out” kładzie w środku artystów z najwcześniejszym szczytem, a późniejszych
+	// na przemian wyżej i niżej (tam, gdzie suma udziałów jest mniejsza). Punkty stoją
 	// w połowie tygodnia, żeby strumień rósł pod pasem ery, a nie obok niego.
 	const weekMiddles = $derived(weeks.map((week) => new Date(toDate(week).getTime() + 3.5 * DAY)));
 	const layers = $derived(
