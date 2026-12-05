@@ -32,12 +32,26 @@ class CompatParams:
 DEFAULT_PARAMS = CompatParams()
 
 
+class YearArtist(BaseModel):
+    """Artysta w jednym roku z udziałami w odsłuchach obu osób (0-1)."""
+
+    artist_id: int
+    name: str
+    share_first: float
+    share_second: float
+
+
 class YearCompat(BaseModel):
     year: int
     similarity: float  # 0-1
     shared_artists: int
     plays_first: int
     plays_second: int
+    # Najczęściej słuchany artysta każdej osoby w tym roku
+    top_first: YearArtist | None = None
+    top_second: YearArtist | None = None
+    # Artysta, który najbardziej łączył: najwyższy mniejszy z udziałów; brak, gdy nikt wspólny
+    connecting: YearArtist | None = None
 
 
 class SharedArtist(BaseModel):
@@ -138,6 +152,61 @@ _ARTISTS = text("""
 """)
 
 
+# Trzy wyróżnieni artyści każdego roku: najczęściej słuchany u każdej osoby i łączący
+# (jak w rankingu łączących wyżej, tylko w obrębie roku). Zwracamy tylko numery 1.
+_YEAR_ARTISTS = text("""
+    WITH plays AS (
+        SELECT extract(year FROM week)::int AS year, artist_id,
+               coalesce(sum(plays) FILTER (WHERE user_id = :first), 0) AS pa,
+               coalesce(sum(plays) FILTER (WHERE user_id = :second), 0) AS pb
+        FROM weekly_artist_stats
+        WHERE user_id IN (:first, :second) AND week >= :since
+        GROUP BY 1, artist_id
+    ),
+    shares AS (
+        SELECT year, artist_id, pa, pb,
+               coalesce(pa::float8 / nullif(sum(pa) OVER (PARTITION BY year), 0), 0) AS sa,
+               coalesce(pb::float8 / nullif(sum(pb) OVER (PARTITION BY year), 0), 0) AS sb
+        FROM plays
+    ),
+    ranked AS (
+        SELECT *,
+               row_number() OVER (PARTITION BY year ORDER BY pa DESC, artist_id) AS top_a,
+               row_number() OVER (PARTITION BY year ORDER BY pb DESC, artist_id) AS top_b,
+               row_number() OVER (
+                   PARTITION BY year ORDER BY (pa > 0 AND pb > 0) DESC, least(sa, sb) DESC,
+                   artist_id
+               ) AS link
+        FROM shares
+    )
+    SELECT r.year, r.artist_id, a.name, r.pa, r.pb, r.sa, r.sb,
+           r.top_a = 1 AND r.pa > 0 AS is_top_first,
+           r.top_b = 1 AND r.pb > 0 AS is_top_second,
+           r.link = 1 AND r.pa > 0 AND r.pb > 0 AS is_connecting
+    FROM ranked r
+    JOIN artist a ON a.id = r.artist_id
+    WHERE r.top_a = 1 OR r.top_b = 1 OR r.link = 1
+""")
+
+
+def _year_artists(
+    session: Session, ids: dict[str, int], since: date
+) -> dict[tuple[int, str], YearArtist]:
+    """(rok, rola) -> artysta; role: top_first, top_second, connecting."""
+    picked: dict[tuple[int, str], YearArtist] = {}
+    for row in session.execute(_YEAR_ARTISTS, {**ids, "since": since}):
+        artist = YearArtist(
+            artist_id=row.artist_id,
+            name=row.name,
+            share_first=round(row.sa, 4),
+            share_second=round(row.sb, 4),
+        )
+        for role in ("top_first", "top_second", "connecting"):
+            if getattr(row, f"is_{role}"):
+                picked[(row.year, role)] = artist
+    return picked
+
+
 def compatibility(
     session: Session,
     first_id: int,
@@ -163,6 +232,7 @@ def compatibility(
 
     overall = None
     years = []
+    year_artists = _year_artists(session, ids, since)
     for row in session.execute(_SIMILARITY, {**ids, "since": since}):
         if row.year == 0:
             overall = row
@@ -174,6 +244,9 @@ def compatibility(
                     shared_artists=row.shared_artists,
                     plays_first=row.plays_first,
                     plays_second=row.plays_second,
+                    top_first=year_artists.get((row.year, "top_first")),
+                    top_second=year_artists.get((row.year, "top_second")),
+                    connecting=year_artists.get((row.year, "connecting")),
                 )
             )
 

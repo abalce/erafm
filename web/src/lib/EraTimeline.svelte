@@ -116,6 +116,7 @@
 		const week = Math.round(
 			(zx.invert(left).getTime() - toDate(weeks[0]).getTime()) / weekLength - 0.5
 		);
+		barTip = null;
 		hover = { series, week: Math.min(weeks.length - 1, Math.max(0, week)), left, top };
 	}
 
@@ -132,14 +133,39 @@
 		return `${date.getUTCDate()} ${shortMonth.format(date)}`;
 	}
 
-	function title(item: EraItem): string {
-		const name = item.kind === 'era' ? `Era ${item.era.artist_name}` : item.era.artist_name;
-		return `${name} · ${formatMonthRange(item.era.start, item.era.end)} · ${formatPlays(item.era.plays)}`;
+	function name(item: EraItem): string {
+		if (item.kind === 'episode') return item.era.artist_name;
+		return item.genre ? `Okres ${item.genre.tag}` : `Era ${item.era.artist_name}`;
 	}
 
-	// Napis mieści się w pasie, gdy pas jest szerszy niż tekst (ok. 7 px na znak) z marginesem
-	const fitsLabel = (item: EraItem, barWidth: number) =>
-		item.kind === 'era' && barWidth > item.era.artist_name.length * 7 + 16;
+	// Ery gatunkowe liczą odsłuchy w przybliżeniu (artysta może mieć kilka gatunków)
+	function plays(item: EraItem): string {
+		const count = formatPlays(item.era.plays);
+		return `${item.genre ? 'ok. ' : ''}${count} · ${formatPercent(item.era.share)} wszystkich`;
+	}
+
+	function title(item: EraItem): string {
+		return `${name(item)} · ${formatMonthRange(item.era.start, item.era.end)} · ${plays(item)}`;
+	}
+
+	// Karta pod pasem ery: po najechaniu albo po przejściu na pas klawiszem Tab
+	const TIP_MARGIN = 100;
+	let barTip = $state<{ item: EraItem; left: number; top: number } | null>(null);
+	function showBarTip(item: EraItem) {
+		const left = zx(toDate(item.era.start));
+		const right = zx(after(item.era.end));
+		const barHeight = item.kind === 'era' ? TRACK_HEIGHT : EPISODE_HEIGHT;
+		hover = null;
+		barTip = {
+			item,
+			// Środek pasa, ale nie przy samej krawędzi, żeby karta nie wychodziła poza oś
+			left: Math.min(width - TIP_MARGIN, Math.max(TIP_MARGIN, (left + right) / 2)),
+			top: TRACK_TOP + (TRACK_HEIGHT + barHeight) / 2
+		};
+	}
+	function hideBarTip(item: EraItem) {
+		if (barTip?.item.key === item.key) barTip = null;
+	}
 
 	const eraCount = $derived(items.filter((item) => item.kind === 'era').length);
 	const summary = $derived(
@@ -170,7 +196,9 @@
 			.clickDistance(4)
 			.on('zoom', (event: { transform: ZoomTransform }) => {
 				transform = event.transform;
-				hover = null; // dymek wskazywałby już inny tydzień
+				// dymek wskazywałby już inny tydzień, a karta stałaby obok przesuniętego pasa
+				hover = null;
+				barTip = null;
 			});
 		const selection = select(element);
 		selection.call(behavior).call(behavior.transform, zoomIdentity);
@@ -268,8 +296,11 @@
 						aria-pressed={item.key === selected}
 						onclick={() => onselect(item.key)}
 						onkeydown={(event) => onkeydown(event, item.key)}
+						onpointerenter={() => showBarTip(item)}
+						onpointerleave={() => hideBarTip(item)}
+						onfocus={() => showBarTip(item)}
+						onblur={() => hideBarTip(item)}
 					>
-						<title>{title(item)}</title>
 						<rect
 							x={left}
 							y={TRACK_TOP + (TRACK_HEIGHT - barHeight) / 2}
@@ -278,11 +309,6 @@
 							rx={item.kind === 'era' ? 6 : 4}
 							fill={item.color}
 						/>
-						{#if fitsLabel(item, barWidth)}
-							<text x={left + 8} y={TRACK_TOP + TRACK_HEIGHT / 2} dy="0.35em">
-								{item.era.artist_name}
-							</text>
-						{/if}
 					</g>
 				{/each}
 			</g>
@@ -301,6 +327,13 @@
 				<strong>{series.name}</strong>
 				<span>tydzień od {formatDay(weeks[hover.week])}</span>
 				<span>{formatPercent(series.shares[hover.week])} odsłuchów</span>
+			</div>
+		{/if}
+		{#if barTip}
+			<div class="tip below" style:left="{barTip.left}px" style:top="{barTip.top}px">
+				<strong>{name(barTip.item)}</strong>
+				<span>{formatMonthRange(barTip.item.era.start, barTip.item.era.end)}</span>
+				<span>{plays(barTip.item)}</span>
 			</div>
 		{/if}
 	{/if}
@@ -373,13 +406,6 @@
 		stroke-width: 2.5;
 	}
 
-	.item text {
-		fill: var(--bg);
-		font-size: 13px;
-		font-weight: 600;
-		pointer-events: none;
-	}
-
 	.streams path {
 		opacity: 0.85;
 		transition: opacity 0.15s ease;
@@ -408,6 +434,11 @@
 		pointer-events: none;
 		/* nad punktem i wyśrodkowany; przy krawędziach ekranu lekko przycięty, ale czytelny */
 		transform: translate(-50%, calc(-100% - 12px));
+	}
+
+	/* karta pasa ery stoi pod pasem, bo nad osią jest już nagłówek strony */
+	.tip.below {
+		transform: translate(-50%, 10px);
 	}
 
 	.stream-legend {

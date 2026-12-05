@@ -175,6 +175,14 @@ export interface InfectionSide {
 	balance: number;
 }
 
+/** Artysta w jednym roku z udziałami w odsłuchach obu osób (0-1) */
+export interface YearArtist {
+	artist_id: number;
+	name: string;
+	share_first: number;
+	share_second: number;
+}
+
 export interface YearCompat {
 	year: number;
 	/** 0-1 */
@@ -182,6 +190,11 @@ export interface YearCompat {
 	shared_artists: number;
 	plays_first: number;
 	plays_second: number;
+	/** Najczęściej słuchany artysta każdej osoby w tym roku */
+	top_first: YearArtist | null;
+	top_second: YearArtist | null;
+	/** Artysta, który najbardziej łączył obie osoby; null, gdy nie było wspólnych */
+	connecting: YearArtist | null;
 }
 
 export interface SharedArtist {

@@ -150,6 +150,38 @@ def test_connecting_and_disputed_artists(clean_db: Engine) -> None:
     ]
 
 
+def test_each_year_names_top_and_connecting_artists(clean_db: Engine) -> None:
+    load(
+        clean_db,
+        [
+            (A, 0, "Radiohead", 100),
+            (A, 0, "Low", 50),
+            (B, 0, "Low", 60),
+            (B, 0, "Wardruna", 90),
+            (A, 0, "Wardruna", 2),
+            # 2025: brak wspólnych artystów
+            (A, 53, "Radiohead", 120),
+            (B, 53, "Wardruna", 130),
+        ],
+    )
+
+    first, second = compat(clean_db).years
+
+    assert (first.top_first.name, first.top_second.name) == ("Radiohead", "Wardruna")
+    assert first.top_first.share_first == pytest.approx(100 / 152, abs=1e-4)
+    # Low: najwyższy mniejszy udział (50/152 i 60/150); Wardruna u A to tylko 2/152
+    assert first.connecting.name == "Low"
+    assert (first.connecting.share_first, first.connecting.share_second) == pytest.approx(
+        (50 / 152, 60 / 150), abs=1e-4
+    )
+    assert (second.year, second.top_first.name, second.top_second.name) == (
+        2025,
+        "Radiohead",
+        "Wardruna",
+    )
+    assert second.connecting is None
+
+
 def test_person_without_plays(clean_db: Engine) -> None:
     load(clean_db, [(A, 0, "Radiohead", 10)])
 
